@@ -26,8 +26,9 @@ show     print one line. "free: ..." when a switchboard may start, otherwise
 
 An owner is alive while `herdr agent get <terminal>` answers, asked through
 bin/herdr. agent_not_found means its terminal has gone or no longer runs Claude
-Code, and so does a lock an older version wrote for a terminal Herdr pane, which
-the app has never heard of. Any other failure can't say, and counts as alive,
+Code. A lock an older version wrote for a terminal Herdr pane ("herdr":
+"terminal") is gone without asking, because the app has never heard of it
+(docs/adr/0002). Any other failure can't say, and counts as alive,
 because a second switchboard is worse than a late one: the line then gives the
 command to clear the lock by hand.
 
@@ -103,6 +104,8 @@ def unknown(owner, why):
 
 def state_of(owner):
     """None when the owner is dead, else the one line saying where it is."""
+    if owner.get("herdr") == "terminal":
+        return None
     try:
         done = subprocess.run([WRAPPER, "agent", "get", owner["terminal"]], capture_output=True,
                               text=True, errors="replace", timeout=HERDR_TIMEOUT)

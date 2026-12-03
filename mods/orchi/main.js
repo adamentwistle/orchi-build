@@ -9,7 +9,7 @@ import { boardActivity, liveDecisions, parseProgress, parseItems, parseContext, 
 import { metersFrom } from "./usage.js";
 import { readyPlan, parseTracker, planTask, planLabel, plannable, visible } from "./plans.js";
 import { localSpace, startClaude } from "./launch.js";
-import { appendEntry, finishedRun, foundOrchestrators, keptProblems, loadWorld, projectProblems, removeHold, sessionRows, stamp, terminalAgents, terminalName, trustOf } from "./sessions.js";
+import { appendEntry, finishedRun, foundOrchestrators, keptProblems, loadWorld, projectProblems, removeHold, sessionRows, stamp, terminalName, trustOf } from "./sessions.js";
 import { ensureSwitchboard, planningDir, requestLine, sendRequest, writeRunRules } from "./switchboard.js";
 import { NOTICE_MS, actionAnswer, answerProblem, answerText, copyText, discussLine, finishRun, noticeExpired, pasteInto, sendAnswer, settlePending } from "./actions.js";
 import { PR_HINT, runRules, startOptions } from "./options.js";
@@ -46,8 +46,7 @@ const expand = (path) => (path?.startsWith("~/") ? `${home()}${path.slice(1)}` :
 const attempt = async (job, fallback = null) => { try { return (await job()) ?? fallback; } catch { return fallback; } };
 const readText = (path) => attempt(() => readTextFile(path), "");
 const hex = (length) => Array.from({ length }, () => Math.floor(Math.random() * 16).toString(16)).join("");
-const agents = () => terminalAgents(exec);
-const io = async () => ({ exec, hc, home, readTextFile, writeTextFile, terminals, spaces, agents, now: Date.now, random: () => hex(8), discarded: () => shared(DISCARDED) ?? [], orchi: await orchi() });
+const io = async () => ({ exec, hc, home, readTextFile, writeTextFile, terminals, spaces, now: Date.now, random: () => hex(8), discarded: () => shared(DISCARDED) ?? [], orchi: await orchi() });
 
 async function readUsage() {
   const text = await readText(`${home()}/.cache/orchi/usage.json`);
@@ -61,10 +60,7 @@ async function readTracker(dir) {
 }
 
 async function screenOf(o) {
-  const screen = o.where === "app"
-    ? (await attempt(() => hc(["read", o.address])))?.stdout
-    : (await attempt(() => exec("herdr", ["agent", "read", o.pane, "--source", "visible", "--lines", "6"])))?.stdout;
-  return screen ?? "";
+  return (await attempt(() => hc(["read", o.address])))?.stdout ?? "";
 }
 
 async function load() {
@@ -72,7 +68,7 @@ async function load() {
   const settings = orchiSettings = await readSettings(readTextFile, home(), appHome());
   const dir = legworkDir(settings, home());
   const [world, usage, tracker] = await Promise.all([loadWorld(await io()), attempt(readUsage, []), attempt(() => readTracker(dir), [])]);
-  const { state, live, agents: herdrAgents, found, holder, sessions, busy, held, requested } = world;
+  const { state, live, found, holder, sessions, busy, held, requested } = world;
   const byFile = new Map(tracker.map((p) => [p.file, p]));
   const repoOf = (project, cwd) => state.watching.find((w) => w.project === project)?.repo ?? cwd ?? expand(byFile.get(project)?.repo) ?? null;
 
@@ -85,9 +81,9 @@ async function load() {
   // A finished run that has stopped is history, not an orchestrator.
   const running = found.filter((o) => !finishedRun(o.status, boards.get(repoOf(o.project, o.cwd)) ?? ""));
   // The switchboard's watch list counts too: a pane loses its name when Claude Code restarts in it.
-  const owners = new Map(state.watching.map((w) => [w.repo, { name: `orch-${w.project}`, pane: w.pane, where: live.some((t) => t.address === w.pane) ? "app" : "terminal" }]));
+  const owners = new Map(state.watching.map((w) => [w.repo, { name: `orch-${w.project}`, pane: w.pane }]));
   // A finished run can leave an action for the user, such as merging, and its session can still take the reply.
-  for (const o of found) owners.set(repoOf(o.project, o.cwd), { name: o.name, address: o.address ?? null, pane: o.pane ?? o.address, where: o.where, finished: !running.includes(o) });
+  for (const o of found) owners.set(repoOf(o.project, o.cwd), { name: o.name, address: o.address, pane: o.address, finished: !running.includes(o) });
   // A planner's questions are on its own board, and a board with no planner running is ignored.
   const planners = live.filter((t) => t.state === "live" && planLabel(t));
   await Promise.all(planners.map(async (t) => {
@@ -97,9 +93,9 @@ async function load() {
   }));
   const { decisions, hidden } = liveDecisions(boards, owners);
 
-  // Terminals named fw-<slug> are the live workers, from the app and from terminal Herdr.
+  // Terminals named fw-<slug> are the live workers.
   const fw = new Map(live.filter((t) => terminalName(t).startsWith("fw-")).map((t) => [terminalName(t), t.address]));
-  const liveNames = new Set([...fw.keys(), ...herdrAgents.map((a) => a.name).filter((n) => n.startsWith("fw-"))]);
+  const liveNames = new Set(fw.keys());
   const orchestrators = await Promise.all(running.map(async (o) => {
     const repo = repoOf(o.project, o.cwd);
     const [fanout, screen] = await Promise.all([repo ? readText(`${repo}/.legwork/fanout-state.md`) : "", screenOf(o)]);
@@ -109,7 +105,7 @@ async function load() {
     return {
       ...o, repo, progress: parseProgress(fanout), started, activity: boardActivity(boards.get(repo) ?? "", started),
       running: workers.filter((w) => w.phase === "running"), completed: workers.filter((w) => w.phase === "completed"), queued: workers.filter((w) => w.phase === "queued"),
-      liveWorkers: liveWorkers(live, herdrAgents, workers.map((w) => w.slug).filter(Boolean)),
+      liveWorkers: liveWorkers(live, workers.map((w) => w.slug).filter(Boolean)),
       paused: state.paused.includes(o.project), waiting: decisions.some((d) => d.orch === o.name),
       context: parseContext(screen), model: parseModel(screen),
     };
@@ -270,7 +266,6 @@ export default class Orchi extends View {
     if (d?.planner) { run("agent.focus", { terminal: d.terminal }); return; }
     this.act(async () => {
       const holder = await ensureSwitchboard(await io(), this.switchboardChoice());
-      if (holder.where === "terminal") { this.note = "Switchboard is in terminal Herdr"; return; }
       const line = d ? discussLine(d) : null;
       if (line && holder.started) {
         await copyText(exec, line);
@@ -338,9 +333,9 @@ export default class Orchi extends View {
     this.completing = null;
     this.act(async () => {
       const [board, fanout, world] = await Promise.all([readText(`${o.repo}/.legwork/switchboard.md`), readText(`${o.repo}/.legwork/fanout-state.md`), loadWorld(await io())]);
-      const now = foundOrchestrators(world.live, world.agents).find((x) => x.name === o.name);
+      const now = foundOrchestrators(world.live).find((x) => x.name === o.name);
       const slugs = parseItems(fanout).filter((i) => i.route !== "orchestrator").map((i) => i.slug).filter(Boolean);
-      const workers = liveWorkers(world.live, world.agents, slugs);
+      const workers = liveWorkers(world.live, slugs);
       const problem = completeProblem({ board, status: now?.status ?? o.status, paused: world.state.paused.includes(o.project), workers }, Date.now());
       if (problem) throw new Error(problem);
       await finishRun(exec, home(), o.repo, "Marked complete from the Orchi panel.", await orchi());

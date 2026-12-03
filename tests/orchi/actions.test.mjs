@@ -4,7 +4,7 @@ import { NOTICE_MS, actionAnswer, finishRun, answerArgv, answerProblem, answerTe
 
 const PATH = "PATH=/h/.local/libexec/orchi-app:/h/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
 const SCRIPT = "/h/orchi-build/bin/switchboard-answer";
-const decision = { id: "atlas-2", orch: "orch-atlas", board: "/r/atlas", pane: "t3", where: "app", planner: false };
+const decision = { id: "atlas-2", orch: "orch-atlas", board: "/r/atlas", pane: "t3", planner: false };
 
 test("an answer is the option, the reply, or both", () => {
   assert.equal(answerText("A", ""), "A");
@@ -33,13 +33,11 @@ test("the script comes from Orchi's checkout as the settings name it", () => {
 });
 
 test("nothing in an answer picks a Herdr, because the app is the only one", () => {
-  for (const d of [decision, { ...decision, pane: "wGZ:p1", where: "terminal" }]) {
-    assert.ok(!answerArgv("/h", d, "A").some((a) => a.startsWith("ORCHI_HERDR")));
-  }
+  assert.ok(!answerArgv("/h", decision, "A").some((a) => a.startsWith("ORCHI_HERDR")));
 });
 
 test("a planner board goes by --board", () => {
-  const d = { id: "plan-1", orch: "plan-s1", board: "/h/planning/s1.md", pane: "t9", planner: true, where: "app" };
+  const d = { id: "plan-1", orch: "plan-s1", board: "/h/planning/s1.md", pane: "t9", planner: true };
   assert.deepEqual(answerArgv("/h", d, "A"), [PATH, SCRIPT, "--board", "/h/planning/s1.md", "t9", "plan-1", "A"]);
 });
 
@@ -140,14 +138,10 @@ test("what state.md shows still settles a press before the terminals are read", 
 
 
 test("a running orchestrator can pause, a paused one can play, and a pending one spins", () => {
-  assert.equal(pauseControl({ where: "app" }, undefined), "pause");
-  assert.equal(pauseControl({ where: "app", paused: true }, undefined), "play");
-  assert.equal(pauseControl({ where: "app", paused: true }, "resuming"), "spinner");
-  assert.equal(pauseControl({ where: "app" }, "pausing"), "spinner");
-});
-
-test("a terminal Herdr orchestrator stays read-only", () => {
-  assert.equal(pauseControl({ where: "terminal" }, undefined), null);
+  assert.equal(pauseControl({}, undefined), "pause");
+  assert.equal(pauseControl({ paused: true }, undefined), "play");
+  assert.equal(pauseControl({ paused: true }, "resuming"), "spinner");
+  assert.equal(pauseControl({}, "pausing"), "spinner");
 });
 
 test("an action's button reads Send once there are words to send", () => {

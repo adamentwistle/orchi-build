@@ -63,8 +63,8 @@ export function answeredItems(text) {
 }
 
 // Open items on the boards of running sessions, oldest first. `owners` maps a board to its session,
-// `{ name, terminal?, address?, pane?, where? }`. `terminal` marks a planner, whose questions it answers itself.
-// `address` is an app terminal to jump to, and `pane` and `where` are what a reply is relayed to. `finished` marks a
+// `{ name, terminal?, address?, pane? }`. `terminal` marks a planner, whose questions it answers itself.
+// `address` is a live terminal to jump to, and `pane` is what a reply is relayed to. `finished` marks a
 // finished run, which only keeps its actions: a question it left open no longer holds anything up.
 // Anything else is from a session that has stopped: it's counted, so nothing vanishes unsaid.
 export function liveDecisions(boards, owners) {
@@ -77,7 +77,7 @@ export function liveDecisions(boards, owners) {
     if (owner) {
       decisions.push(...items.map((item) => ({
         ...item, orch: owner.name, terminal: owner.terminal ?? null, board: repo, planner: Boolean(owner.terminal),
-        address: owner.address ?? owner.terminal ?? null, pane: owner.pane ?? owner.terminal ?? null, where: owner.where ?? (owner.terminal ? "app" : null),
+        address: owner.address ?? owner.terminal ?? null, pane: owner.pane ?? owner.terminal ?? null,
       })));
     } else hidden += items.length;
   }
@@ -180,13 +180,4 @@ export function orchestratorStatus(o) {
   if (o.status === "working") return ["Running", "working"];
   if (o.status === "done") return ["Finished", "done"];
   return ["Idle", "dim"];
-}
-
-// The agents in `herdr agent list` output. A reply that does not parse is an empty list.
-export function parseAgentList(text) {
-  try {
-    return (JSON.parse(text)?.result?.agents ?? []).map((a) => ({
-      name: a.title ?? a.terminal_title_stripped ?? "", cwd: a.cwd, pane: a.pane_id, status: a.agent_status,
-    }));
-  } catch { return []; }
 }

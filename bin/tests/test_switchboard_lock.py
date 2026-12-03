@@ -1,7 +1,7 @@
 """Tests for bin/switchboard-lock.
 
-hc is a stub on PATH answering from one file and recording its calls, and the real herdr a stub reached
-through ORCHI_HERDR_REAL that must never be asked. A lock is read through the real bin/herdr and
+hc is a stub on PATH answering from one file and recording its calls, and a stub herdr on PATH stands in
+for the real herdr, which must never be asked. A lock is read through the real bin/herdr and
 bin/herdr-adapter. Every run names a temp lock file, so nothing touches the real switchboard folder.
 """
 import importlib.machinery
@@ -72,7 +72,7 @@ class Bed:
         self.calls_file = tmp_path / "calls.jsonl"
         self.bin = tmp_path / "bin"
         self.bin.mkdir()
-        self.real = self.bin / "real-herdr"
+        self.real = self.bin / "herdr"
         self.real.write_text(REAL.format(python=sys.executable, cfg=str(self.cfg),
                                          calls=str(self.calls_file)))
         self.real.chmod(0o755)
@@ -87,7 +87,7 @@ class Bed:
     def env(self, **extra):
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("HC_", "HERDR_", "ORCHI_", "SWITCHBOARD_"))}
-        env.update({"PATH": f"{self.bin}{os.pathsep}/usr/bin:/bin", "ORCHI_HERDR_REAL": str(self.real),
+        env.update({"PATH": f"{self.bin}{os.pathsep}/usr/bin:/bin",
                     "SWITCHBOARD_NOW": "2026-10-30 22:40",
                     "ORCHI_SETTINGS": os.environ["ORCHI_SETTINGS"], "HERDR_APP_HOME": os.environ["HERDR_APP_HOME"]})
         env.update(extra)
@@ -160,13 +160,15 @@ def test_a_terminal_with_only_a_shell_left_is_dead(bed):
     assert bed.run("take", "t9")[0] == 0
 
 
-def test_a_lock_an_older_version_wrote_for_terminal_herdr_is_dead(bed):
-    # hc has never heard of w1:p2, and the real herdr is not asked.
-    bed.lock("w1:p2", "terminal")
-    bed.set(panes=["w1:p2"])
+@pytest.mark.parametrize("terminal", ["w1:p2", "t7"])
+def test_a_lock_an_older_version_wrote_for_terminal_herdr_is_dead(bed, terminal):
+    # hc has never heard of a terminal Herdr pane, so nobody is asked, the real herdr least of all.
+    bed.lock(terminal, "terminal")
+    bed.set(panes=[terminal], terminals={terminal: CLAUDE})
+    assert bed.run("show") == (0, f"free: terminal {terminal} has gone\n", "")
     assert bed.run("take", "t9")[0] == 0
     assert bed.owner() == {"terminal": "t9", "herdr": "app", "started": "2026-10-30 22:40"}
-    assert bed.calls() and {c[0] for c in bed.calls()} == {"hc"}
+    assert bed.calls() == []
 
 
 def test_the_same_owner_keeps_its_start_and_asks_nobody(bed):
@@ -214,6 +216,7 @@ def test_a_lock_that_cannot_be_read_counts_as_none(bed, text):
 @pytest.mark.parametrize("env", [{}, {"HERDR_PANE_ID": "w1:p2"}, {"ORCHI_HERDR": "terminal"},
                                  {"HC_TERMINAL_ID": "t9"}])
 def test_a_lock_is_read_through_the_adapter_and_never_the_real_herdr(bed, env):
+    # The stub herdr is first on PATH, so any call that went by name would reach it.
     bed.lock()
     bed.set(terminals={"t7": CLAUDE})
     assert bed.run("show", env=env)[0] == 0

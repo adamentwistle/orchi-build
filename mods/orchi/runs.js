@@ -13,10 +13,9 @@ const minutesSince = (time, now) => (Number.isFinite(toMs(time)) ? Math.max(0, M
 
 const nameOf = (t) => t.name ?? t.labels?.["orchi.name"] ?? "";
 
-// The `fw-<slug>` names of the run's workers that are live now: a live terminal in the app, or an agent in terminal
-// Herdr. `slugs` come from the run's fanout state.
-export function liveWorkers(live, agents, slugs) {
-  const names = new Set([...live.filter((t) => t.state === "live").map(nameOf), ...agents.map((a) => a.name)]);
+// The `fw-<slug>` names of the run's workers that have a live terminal now. `slugs` come from the run's fanout state.
+export function liveWorkers(live, slugs) {
+  const names = new Set(live.filter((t) => t.state === "live").map(nameOf));
   return [...new Set(slugs)].map((s) => `fw-${s}`).filter((n) => names.has(n));
 }
 

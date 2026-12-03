@@ -105,7 +105,7 @@ def _adapter():
 
 _ADAPTER = _adapter()
 MAPPED = set(_ADAPTER.HANDLERS)
-ABOUT_HERDR = set(_ADAPTER.ABOUT_HERDR)  # the adapter hands these to the real herdr
+ABOUT = set(_ADAPTER.ABOUT)  # the adapter answers these itself
 
 
 CALL = re.compile(r"(?<![\w.<>-])herdr(?![\w-])((?:\s+[^\s`;|&)#]+){1,2})")
@@ -119,7 +119,7 @@ def unmapped(text):
     for code in blocks + spans:
         for args in CALL.findall(code):
             words = tuple(args.split())
-            if words[0] not in ABOUT_HERDR and words[:2] not in MAPPED:
+            if words[0] not in ABOUT and words[:2] not in MAPPED:
                 found.append(words)
     return found
 

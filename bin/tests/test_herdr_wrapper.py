@@ -2,8 +2,8 @@
 
 The app is the only Herdr, so the wrapper has one job: hand the call to bin/herdr-adapter, whole and
 unchanged, and never to the real herdr, which is the wrong Herdr in an app terminal. A stub adapter beside the
-copied wrapper records what it was given, so these prove bytes, exit codes and the process itself. A stub real
-herdr, reached through ORCHI_HERDR_REAL, proves it is never run.
+copied wrapper records what it was given, so these prove bytes, exit codes and the process itself. A stub herdr
+first on PATH, standing in for the real one, proves it is never run.
 """
 import json
 import os
@@ -38,7 +38,9 @@ class Bed:
         self.tmp = tmp_path
         self.record = tmp_path / "record.json"
         self.real_record = tmp_path / "real-record.json"
-        self.real = tmp_path / "real-herdr"
+        self.path_bin = tmp_path / "path-bin"
+        self.path_bin.mkdir()
+        self.real = self.path_bin / "herdr"
         self.real.write_text(STUB.format(record=str(self.real_record), code=0))
         self.real.chmod(0o755)
         # The wrapper's own folder is the stand-in for bin/, so a stub adapter
@@ -57,7 +59,7 @@ class Bed:
     def env(self, **extra):
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("HC_", "HERDR_", "ORCHI_"))}
-        env["ORCHI_HERDR_REAL"] = str(self.real)
+        env["PATH"] = f"{self.path_bin}{os.pathsep}{env['PATH']}"
         env.update(ORCHI_SETTINGS=os.environ["ORCHI_SETTINGS"], HERDR_APP_HOME=os.environ["HERDR_APP_HOME"])
         env.update(extra)
         return env

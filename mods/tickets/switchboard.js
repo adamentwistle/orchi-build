@@ -28,25 +28,22 @@ export function parseLock(text) {
   } catch { return null; }
 }
 
-// Who holds the switchboard: `where` is "app", "terminal" or null when it's free. A lock whose terminal is gone is stale,
-// as the lock says. A live terminal named `switchboard` counts with no lock, because a new one takes the lock a
-// moment after it starts, and a terminal Herdr one from before the lock has no entry at all.
-export function holderOf(lock, live, agents) {
+// Who holds the switchboard: `where` is "app", or null when it's free. A lock whose terminal is gone is stale, and so
+// is one an older version wrote for a terminal Herdr pane (ADR 0002). A live terminal named `switchboard` counts with
+// no lock, because a new one takes the lock a moment after it starts.
+export function holderOf(lock, live) {
   const inApp = (id) => live.some((t) => t.state === "live" && (t.address === id || t.name === id));
   if (lock?.herdr === "app" && inApp(lock.terminal)) return { where: "app", terminal: lock.terminal };
-  if (lock?.herdr === "terminal" && agents.some((a) => a.pane === lock.terminal)) return { where: "terminal", terminal: lock.terminal };
   const named = live.find((t) => t.state === "live" && t.name === "switchboard");
-  if (named) return { where: "app", terminal: named.address };
-  const old = agents.find((a) => a.name === "switchboard");
-  return old ? { where: "terminal", terminal: old.pane } : { where: null, terminal: null };
+  return named ? { where: "app", terminal: named.address } : { where: null, terminal: null };
 }
 
 const safeLive = (io) => { try { return io.terminals(); } catch { return []; } };
 
 // Read at the moment it matters, never from a panel's last load.
 async function holderNow(io) {
-  const [text, agents] = await Promise.all([io.readTextFile(`${switchboardDir(io.orchi, io.home())}/lock`).catch(() => null), io.agents()]);
-  return holderOf(parseLock(text ?? ""), safeLive(io), agents);
+  const text = await io.readTextFile(`${switchboardDir(io.orchi, io.home())}/lock`).catch(() => null);
+  return holderOf(parseLock(text ?? ""), safeLive(io));
 }
 
 // Starts a switchboard only when the lock is free. `hc run --name` refuses a second live `switchboard`, so two presses
@@ -89,13 +86,12 @@ export async function writeRunRules(io, name, rules) {
 export const requestFile = (s, home, ms, random) => `${switchboardDir(s, home)}/requests/${ms}-${random}.req`;
 
 // Writes the request whatever happens next, so it waits for the session. A switchboard started just now reads
-// requests/ on `/switchboard resume`, and one in terminal Herdr finds it from `switchboard-wait`.
-// A send that fails leaves the file for that same wait.
+// requests/ on `/switchboard resume`. A send that fails leaves the file for `switchboard-wait` to find.
 export async function sendRequest(io, line, choice) {
   if (!line) throw new Error("That request isn't one the switchboard takes");
   const holder = await ensureSwitchboard(io, choice), root = switchboardDir(io.orchi, io.home());
   await io.exec("mkdir", ["-p", `${root}/requests`]);
   await io.writeTextFile(requestFile(io.orchi, io.home(), io.now(), io.random()), `${line}\n`, null);
-  if (holder.where === "app" && !holder.started) await sendAside(io, holder.terminal, WAKE);
+  if (!holder.started) await sendAside(io, holder.terminal, WAKE);
   return holder;
 }
