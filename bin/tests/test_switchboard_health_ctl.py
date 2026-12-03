@@ -73,7 +73,7 @@ class Env:
         stub.write_text(SYSTEMCTL.format(python=sys.executable, calls=str(self.systemctl_file),
                                          cfg=str(self.cfg_file)))
         stub.chmod(0o755)
-        self.launcher = self.home / ".local" / "libexec" / "orchi-app" / "herdr"
+        self.launcher = self.home / ".local" / "bin" / "orchi-hc"
         self.launcher.parent.mkdir(parents=True)
         self.launcher.write_text("#!/bin/sh\n")
         self.launcher.chmod(0o755)
@@ -140,9 +140,9 @@ def test_on_renders_the_plist_into_the_state_dir_and_bootstraps_it(ctl):
     assert plist["Label"] == LABEL
     assert plist["ProgramArguments"] == ["/usr/bin/python3", str(ORCHI / "bin" / "switchboard-health"),
                                          "--once"]
-    assert plist["EnvironmentVariables"]["PATH"].split(":")[:4] == [
-        str(ctl.home / ".local" / "libexec" / "orchi-app"), str(ctl.home / ".local" / "bin"),
-        "/opt/homebrew/bin", str(claude_dir)]
+    assert plist["EnvironmentVariables"]["PATH"].split(":")[:3] == [
+        str(ctl.home / ".local" / "bin"), "/opt/homebrew/bin", str(claude_dir)]
+    assert "libexec" not in plist["EnvironmentVariables"]["PATH"]
     assert "ORCHI_HERDR" not in plist["EnvironmentVariables"]
     assert "ORCHI_HERDR" not in ctl.plist.read_text()
     assert plist["StandardOutPath"] == str(ctl.state_dir / "health.out.log")
@@ -208,7 +208,7 @@ def test_on_finds_claude_under_nvm_when_it_is_not_on_path(ctl):
     rc, _, err = ctl.run("on")
     assert rc == 0, err
     path = plistlib.loads(ctl.plist.read_bytes())["EnvironmentVariables"]["PATH"]
-    assert path.split(":")[3] == str(nvm)
+    assert path.split(":")[2] == str(nvm)
 
 
 def test_on_prefers_the_newest_nvm_node(ctl):
@@ -218,7 +218,7 @@ def test_on_prefers_the_newest_nvm_node(ctl):
     rc, _, err = ctl.run("on")
     assert rc == 0, err
     path = plistlib.loads(ctl.plist.read_bytes())["EnvironmentVariables"]["PATH"]
-    assert path.split(":")[3] == str(new)
+    assert path.split(":")[2] == str(new)
 
 
 def test_on_without_claude_is_an_error_and_loads_nothing(ctl):
@@ -231,20 +231,20 @@ def test_on_without_claude_is_an_error_and_loads_nothing(ctl):
 
 
 def test_on_without_the_launcher_is_an_error_and_loads_nothing(ctl):
-    # herdr would be the wrong Herdr, which shows no switchboard, so the job would start one.
+    # Every pass would fail to reach the app.
     ctl.configure(**{"print": 113})
     ctl.add_claude()
     ctl.launcher.unlink()
     rc, _, err = ctl.run("on")
     assert rc == 1
-    assert "launcher" in err
+    assert "launcher" in err and str(ctl.launcher) in err
     assert "run orchi to write it" in err
     assert "herdr-build" not in err
     assert not [c for c in ctl.calls() if c[0] == "bootstrap"]
 
 
-def test_on_gives_the_dry_run_the_same_herdr_as_the_job(ctl):
-    # A state file gives the dry run something to ask herdr, and the launcher records it.
+def test_on_gives_the_dry_run_the_same_orchi_hc_as_the_job(ctl):
+    # A state file gives the dry run something to ask orchi-hc, and the launcher records it.
     ctl.configure(**{"print": 113})
     ctl.add_claude()
     seen = ctl.home / "seen"
@@ -346,12 +346,12 @@ def test_status_names_the_alerts_of_the_last_pass(ctl):
     (ctl.state_dir / "health.jsonl").write_text(log_line(
         observed=[{"repo": "/r/birch", "pane": "w1:p2", "condition": "stall", "count": 2}],
         actions=[{"kind": "prompt", "ok": True}],
-        errors=["herdr agent list failed"]) + "\n")
+        errors=["orchi-hc agent list failed"]) + "\n")
     rc, out, _ = ctl.run("status")
     assert rc == 0
     assert "1 alert" in out
     assert "stall" in out
-    assert "herdr agent list failed" in out
+    assert "orchi-hc agent list failed" in out
 
 
 def test_status_not_loaded(ctl):
@@ -473,8 +473,7 @@ def test_linux_on_renders_both_units_into_the_state_dir_links_them_and_starts_th
     assert ("ExecStart", f'"/usr/bin/python3" "{ORCHI / "bin" / "switchboard-health"}" "--once"') in service
     path = dict(v.strip('"').split("=", 1) for k, v in service if k == "Environment")["PATH"]
     assert path.split(":") == [
-        str(ctl.home / ".local" / "libexec" / "orchi-app"), str(ctl.home / ".local" / "bin"),
-        str(claude_dir), "/usr/local/bin", "/usr/bin", "/bin"]
+        str(ctl.home / ".local" / "bin"), str(claude_dir), "/usr/local/bin", "/usr/bin", "/bin"]
     assert ("StandardOutput", f"append:{ctl.state_dir / 'health.out.log'}") in service
     assert ("StandardError", f"append:{ctl.state_dir / 'health.err.log'}") in service
     timer = unit_fields(ctl.unit("timer"))

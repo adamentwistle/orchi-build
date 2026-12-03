@@ -46,11 +46,11 @@ sections below.
 
 ## Finding orchestrators
 
-- Live ones: `herdr agent list` prints JSON. Take agents whose `name` starts
+- Live ones: `orchi-hc agent list` prints JSON. Take agents whose `name` starts
   `orch-`, else whose `title` does; the rest is the project. Skip agents with
   neither. Use that agent's `pane_id` as `<pane>` in every command below,
   never the name. A pane id is an app terminal's address, such as `t7`.
-- Context used: `herdr agent read <pane> --source visible --lines 6`, the
+- Context used: `orchi-hc agent read <pane> --source visible --lines 6`, the
   `context:` figure on the status line.
 - Repo for a project: the `repo:` line in `projects/<project>.md` in the
   legwork repo (`<legwork_dir>`).
@@ -120,13 +120,13 @@ that name when Claude Code restarts in it, and a watcher that finds no
 `switchboard` starts a second one. The lock is what keeps it to one, which a
 name can't. So before every `on`:
 
-1. `herdr pane current` for your own `pane_id`.
+1. `orchi-hc pane current` for your own `pane_id`.
 2. `<orchi_dir>/bin/switchboard-lock take <your pane_id>`. Taking it again as
    its owner is fine, and a dead owner is replaced. Exit 1 means a
    switchboard is already running: tell the user the one line it printed, and
    stop: no `on`, no wait, no `switchboard-state` call, and never `release`.
 3. If your own pane is not named `switchboard`, run
-   `herdr pane rename <your pane_id> switchboard`.
+   `orchi-hc pane rename <your pane_id> switchboard`.
 
 `switchboard-lock release` is for one moment only: the user tells you to
 stop for good. An empty watch list keeps the lock, and so does a cycle.
@@ -221,7 +221,7 @@ Answers go only through the answer script, as one call:
 
 It checks the id is an open `DECISION`, sends
 `SWITCHBOARD ANSWER <id>: <answer>` to the pane, and appends the `ANSWERED`
-line with its own date stamp. Never send the answer with `herdr agent prompt`
+line with its own date stamp. Never send the answer with `orchi-hc agent prompt`
 yourself, and never write an `ANSWERED` line by hand.
 
 Pass the user's words through unchanged, as one argument, in single quotes (write
@@ -231,14 +231,14 @@ options or between two open decisions, ask them before sending. Never answer
 a `DECISION` yourself, except inside a delegation (below).
 
 The script refuses, sending and writing nothing, when the id is not open
-(answered, replaced, unknown), the text has a newline, or herdr fails. Exit 1
+(answered, replaced, unknown), the text has a newline, or orchi-hc fails. Exit 1
 or 2 means nothing was sent: re-read the file, tell the user in one line what it
 said, and do not retry with changed words. A newline in the user's answer means
 asking them for one line.
 
 Anything you add (a condition, a step, a note) never goes inside their words.
 Send it after the answer as its own prompt:
-`herdr agent prompt <pane> "Switchboard note <id>: <note>"`.
+`orchi-hc agent prompt <pane> "Switchboard note <id>: <note>"`.
 
 ## Delegations
 
@@ -265,12 +265,12 @@ inside their scope. An answer you give under a grant goes through
 
 When the latest entry for a project is `CYCLE` and the agent is idle:
 
-1. `herdr agent prompt <pane> "/clear"`
-2. Confirm with `herdr agent read <pane> --source visible --lines 6` that
+1. `orchi-hc agent prompt <pane> "/clear"`
+2. Confirm with `orchi-hc agent read <pane> --source visible --lines 6` that
    `context:` reads 0.0% (new session).
-3. `herdr agent prompt <pane> "/rename orch-<project>"`
+3. `orchi-hc agent prompt <pane> "/rename orch-<project>"`
    (`/clear` starts a new session, which drops the name.)
-4. `herdr agent prompt <pane> "<Resume command from the entry>"`
+4. `orchi-hc agent prompt <pane> "<Resume command from the entry>"`
 5. Tell the user in one line: project, cycled, resumed with what.
 
 Do not pass `--wait` on slash commands: they never enter a working state,
@@ -317,7 +317,7 @@ cut off, not save a wake. Keep it at 590 even when nothing is running.
   nothing.
 - Exit 0 means events, one line each: `<repo-name> <what>`, or `requests`
   alone. A watched repo got a new `DECISION`, `ACTION`, `UPDATE`, `CYCLE` or
-  `DONE`, a pane went blocked, idle, done or gone, a herdr call failed (`unreachable`),
+  `DONE`, a pane went blocked, idle, done or gone, an orchi-hc call failed (`unreachable`),
   a request is waiting, or a weekly usage figure reached 99%. Report a usage
   event first, before anything else. Handle `requests` next (Requests from the
   panel), and act on the rest. Check your own context (Cycling your own
@@ -446,7 +446,7 @@ planner's `Start:` line:
   only when `prs` says to merge, and take it off when it doesn't. Empty means
   leave them open for the user. Never add a merge rule of your own on top.
 - Give the orchestrator the rules by naming the file, as one line:
-  `herdr agent prompt <pane> 'Follow the switchboard-protocol skill. Run rules: <file>. Then run: <the line>'`.
+  `orchi-hc agent prompt <pane> 'Follow the switchboard-protocol skill. Run rules: <file>. Then run: <the line>'`.
   Leave the file there. It's what the orchestrator reads again after a cycle,
   and the panel replaces it at the next Start.
 
@@ -467,7 +467,7 @@ planner's `Start:` line:
    and otherwise open it as in Opening a pane, in `Repo:`, with that model and
    effort, or those in Run rules when there's a file. Then give it its run, as
    one line, or as Run rules says when there's a file:
-   `herdr agent prompt <pane> 'Follow the switchboard-protocol skill. Then run: <Start: line>'`,
+   `orchi-hc agent prompt <pane> 'Follow the switchboard-protocol skill. Then run: <Start: line>'`,
    and `switchboard-state add --run <project> <repo> <pane>`. A folder's trust
    question, or any other failed start, is for the user: tell them in one line, and
    leave out steps 5 and 6, so the planner stays open and pressing Start again
@@ -477,7 +477,7 @@ planner's `Start:` line:
    `## <session>-started STARTED <time>` to the board, with the time from
    `date '+%Y-%m-%d %H:%M'`.
 6. Close the planner: `hc ls --json --label orchi.plan=<session>` gives its
-   `address`, and `herdr pane close <address>` ends it. Nothing listed means
+   `address`, and `orchi-hc pane close <address>` ends it. Nothing listed means
    it has already gone.
 7. One line to the user: started, which projects.
 
@@ -490,7 +490,7 @@ you don't watch gets one line to the user, and nothing else.
 
 To pause:
 
-1. `herdr agent prompt <pane> "SWITCHBOARD PAUSE"`. The orchestrator
+1. `orchi-hc agent prompt <pane> "SWITCHBOARD PAUSE"`. The orchestrator
    dispatches nothing new, lets its workers reach safe points and writes its
    state, which can take as long as a worker's current step. There's no
    timeout. Keep watching it meanwhile.
@@ -503,8 +503,8 @@ To pause:
 
 To resume:
 
-1. `herdr agent prompt <pane> "SWITCHBOARD RESUME"`. If its pane has gone,
-   find it in `herdr agent list`, or open a pane as in Opening a pane and send
+1. `orchi-hc agent prompt <pane> "SWITCHBOARD RESUME"`. If its pane has gone,
+   find it in `orchi-hc agent list`, or open a pane as in Opening a pane and send
    `/fanout <project> --resume`.
 2. `switchboard-state unpaused <project>`, then tell the user in one line and start
    the wait with it back in.
@@ -590,7 +590,7 @@ whether the condition has cleared since.
   the check-in), say nothing more. Then start the wait.
 - `SWITCHBOARD HEALTH stall <project>: <N> min with no change`: the pane is
   working but neither its switchboard file nor its Herdr state has moved for
-  that long. Read the pane (`herdr agent read <pane> --source visible
+  that long. Read the pane (`orchi-hc agent read <pane> --source visible
   --lines 30`) and the file's tail, and start the wait. Tell the user in one line
   only when the pane shows something for them: an error, a dialog, a question,
   or no work going on. A pane busy on its task needs no line; the watcher has
@@ -608,8 +608,8 @@ window, whichever comes first. On a 1M window that is 30%, on a 200k window
 60%. This is not optional, and it does not wait for a quiet moment: an
 event you have finished acting on is the clean pause. Check it after every
 event you act on, never on a timeout or a no-op wake:
-`herdr agent read <your pane_id> --source visible --lines 6`, your pane
-being the `herdr agent list` entry named `switchboard`, and the `context:`
+`orchi-hc agent read <your pane_id> --source visible --lines 6`, your pane
+being the `orchi-hc agent list` entry named `switchboard`, and the `context:`
 figure on your status line. If your status line shows no `context:` figure,
 tell the user once, in one line, that you cannot see your context, and carry
 on. To cycle:
@@ -633,7 +633,7 @@ from memory:
 2. If its last line is `CYCLE ...`, `switchboard-state uncycle`.
 3. Run `--status` on every watched repo, in one call. Leave out a repo that
    shows `wait running` and tell the user. If a pane shows `gone`, look for the
-   project's `orch-<project>` pane in `herdr agent list` and record it with
+   project's `orch-<project>` pane in `orchi-hc agent list` and record it with
    `switchboard-state pane <project> <pane>`.
 4. Act on a trailing `CYCLE` or `DONE` as a wait would. `--status` already
    leaves out one from before the run started. Do not notify for anything
@@ -653,27 +653,27 @@ skill ends in a `start <session>` request (Planner handover).
 
 ## Opening a pane
 
-"run <project>" with no idle `orch-<project>` pane in `herdr agent list`
+"run <project>" with no idle `orch-<project>` pane in `orchi-hc agent list`
 means you open one yourself; do not ask the user to. With `<repo>` from the
 tracker's `repo:` line, or from the `PLAN` entry in a Planner handover. In the
 app the tab opens in your own space, and it never moves the user's window:
 
 1. Open the orchestrator in a tab of its own, never by splitting a pane:
-   `herdr tab create --cwd <repo> --env
+   `orchi-hc tab create --cwd <repo> --env
    CLAUDE_CONFIG_DIR=<claude_dir> --env DISABLE_AUTO_UPDATE=true
    --label orch-<project> --no-focus`. `DISABLE_AUTO_UPDATE` stops
    oh-my-zsh asking to update at shell start; that question ate the first
    letter herdr typed, so `claude` arrived as `laude`. It prints JSON; take the new tab's pane id from it. If the
-   JSON does not make it plain, find the pane in `herdr agent list` by its
+   JSON does not make it plain, find the pane in `orchi-hc agent list` by its
    `tab_id` or `cwd`. `--no-focus` leaves the user's view where it is.
-2. `herdr agent start orch-<project> --kind claude --pane <pane_id>
+2. `orchi-hc agent start orch-<project> --kind claude --pane <pane_id>
    --timeout 120000 -- --model opus --effort high`, or the brief's model and
-   effort in a Planner handover, then `herdr agent prompt <pane_id>
+   effort in a Planner handover, then `orchi-hc agent prompt <pane_id>
    "/rename orch-<project>"` (verify by reading the pane, no `--wait`).
    If the start fails with `agent_not_ready` or `timeout`, read the pane
-   (`herdr pane read <pane_id> --lines 10`). An oh-my-zsh "Would you like
+   (`orchi-hc pane read <pane_id> --lines 10`). An oh-my-zsh "Would you like
    to update? [Y/n]" gets `n`, a zsh "correct 'laude' to 'claude' [nyae]?"
-   gets `a`, each with `herdr pane send-text <pane_id> <letter>`; then start
+   gets `a`, each with `orchi-hc pane send-text <pane_id> <letter>`; then start
    again. A "trust this folder" question is for the user: tell them in one line
    and push-notify it as a blocked pane.
 3. Carry on as for a reused pane: `/pickup <project>`, "run as written"

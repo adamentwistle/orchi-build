@@ -98,7 +98,7 @@ def test_none_of_the_excluded_files_ship(entries):
 
 
 def test_scripts_stay_executable(entries):
-    mode = (entries["orchi/data/bin/herdr"].external_attr >> 16) & 0o777
+    mode = (entries["orchi/data/bin/orchi-hc"].external_attr >> 16) & 0o777
     assert mode & 0o111, oct(mode)
 
 

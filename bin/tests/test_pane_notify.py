@@ -1,6 +1,6 @@
 """Tests for bin/pane-notify.
 
-herdr is a stub on PATH that records every call, answers `pane current` with the pane each test sets the way
+orchi-hc is a stub beside the hook that records every call, answers `pane current` with the pane each test sets the way
 bin/herdr-adapter does (a pane's label is its `name`, its title is `terminal_title`), and exits with codes each
 test sets. terminal-notifier and afplay are stubs on PATH that record their calls in the same file, so a banner is
 a ["terminal-notifier", ...] call; terminal-notifier's stdin is recorded after "STDIN". afplay is there to prove
@@ -59,7 +59,7 @@ class Env:
         self.calls_file = tmp_path / "calls.jsonl"
         self.cfg_file = tmp_path / "cfg.json"
         self.configure(pane={"cwd": "/Users/me/Projects/orchi"})
-        stub = self.bin / "herdr"
+        stub = self.bin / "orchi-hc"
         stub.write_text(HERDR.format(python=sys.executable, calls=str(self.calls_file),
                                      cfg=str(self.cfg_file)))
         stub.chmod(0o755)
@@ -70,15 +70,16 @@ class Env:
             rec.chmod(0o755)
         self.home = tmp_path / "home"
         self.home.mkdir()
-        # The hook runs from a copy beside the herdr stub, as the real one runs beside bin/herdr.
+        # The hook runs from a copy beside the orchi-hc stub, as the real one runs beside bin/orchi-hc.
         self.script = self.bin / "pane-notify"
         shutil.copy(SCRIPT, self.script)
-        # A herdr that is not Orchi's, first on PATH as in a terminal started by hand. It must never be asked.
+        # The real herdr, and an orchi-hc from somewhere else, first on PATH. Neither may be asked.
         self.wrong = tmp_path / "wrong"
         self.wrong.mkdir()
         self.wrong_calls = tmp_path / "wrong-calls"
-        (self.wrong / "herdr").write_text(f"#!/bin/sh\necho asked >> {self.wrong_calls}\nexit 1\n")
-        (self.wrong / "herdr").chmod(0o755)
+        for name in ("herdr", "orchi-hc"):
+            (self.wrong / name).write_text(f"#!/bin/sh\necho asked >> {self.wrong_calls}\nexit 1\n")
+            (self.wrong / name).chmod(0o755)
 
     def configure(self, **cfg):
         self.cfg_file.write_text(json.dumps(cfg))
@@ -225,8 +226,8 @@ def test_outside_herdr_does_nothing(env):
     assert env.calls() == []
 
 
-def test_it_asks_the_wrapper_beside_it_never_the_herdr_on_path(env):
-    # A claude started by hand in an app terminal has the real herdr on PATH, which is the wrong Herdr.
+def test_it_asks_the_wrapper_beside_it_never_one_on_path(env):
+    # The hook belongs to the Orchi whose bin it is in, whatever PATH the session has.
     env.pane(title="orch-birch")
     env.run(stop())
     assert not env.wrong_calls.exists()
@@ -323,7 +324,7 @@ def test_bad_input_exits_zero(env):
 
 
 def test_missing_herdr_exits_zero(env):
-    (env.bin / "herdr").unlink()
+    (env.bin / "orchi-hc").unlink()
     done = env.run(stop(), PATH=str(env.bin))
     assert done.returncode == 0
 

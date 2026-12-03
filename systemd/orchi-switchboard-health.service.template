@@ -16,16 +16,16 @@
 #                 with that path, so the job reads the same settings, and so the same switchboard folder, as the dry
 #                 run. Otherwise the line goes and the job reads ~/.config/orchi/settings.json.
 #
-# The watcher has no terminal, and the launcher in ~/.local/libexec/orchi-app comes first on PATH so `herdr` reaches
-# bin/herdr at all, which sends every call to the Herdr app. ~/.local/bin is next, for hc and herdr-app. The script
-# runs with the default state directory, so @STATE_DIR@ here only places the stdout and stderr logs.
+# The watcher has no terminal, so ~/.local/bin is first on PATH for orchi-hc, the launcher that sends every call to the
+# Herdr app, and for hc and herdr-app. The script runs with the default state directory, so @STATE_DIR@ here only
+# places the stdout and stderr logs.
 [Unit]
 Description=Orchi switchboard health watcher, one pass
 
 [Service]
 Type=oneshot
 @ORCHI_SETTINGS@
-Environment="PATH=@HOME@/.local/libexec/orchi-app:@HOME@/.local/bin:@CLAUDE_BIN@:/usr/local/bin:/usr/bin:/bin"
+Environment="PATH=@HOME@/.local/bin:@CLAUDE_BIN@:/usr/local/bin:/usr/bin:/bin"
 ExecStart="/usr/bin/python3" "@ORCHI@/bin/switchboard-health" "--once"
 StandardOutput=append:@STATE_DIR@/health.out.log
 StandardError=append:@STATE_DIR@/health.err.log

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NOTICE_MS, actionAnswer, finishRun, answerArgv, answerProblem, answerText, copyText, decisionButton, discussLine, noticeExpired, pasteable, pasteInto, pauseControl, sendAnswer, settlePending } from "../../mods/orchi/actions.js";
 
-const PATH = "PATH=/h/.local/libexec/orchi-app:/h/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
+const PATH = "PATH=/h/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
 const SCRIPT = "/h/orchi-build/bin/switchboard-answer";
 const decision = { id: "atlas-2", orch: "orch-atlas", board: "/r/atlas", pane: "t3", planner: false };
 

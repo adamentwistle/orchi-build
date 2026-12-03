@@ -6,8 +6,8 @@ Usage: pane-notify   (as a Stop and Notification hook; reads the hook's JSON on 
 The Herdr app plays its own sounds, so this hook adds only a macOS banner,
 with terminal-notifier (osascript where that is not installed), from an orchestrator pane (label or title
 orch-<project>) and from a normal Claude session. It asks the app which
-terminal it runs in (HC_TERMINAL_ID) with `herdr pane current`, through the
-bin/herdr beside it, never the herdr on PATH. It says
+terminal it runs in (HC_TERMINAL_ID) with `orchi-hc pane current`, through the
+bin/orchi-hc beside it, so it needs nothing on PATH. It says
 nothing from:
 
 - the switchboard pane (label or title `switchboard`),
@@ -31,9 +31,8 @@ import shutil
 import subprocess
 import sys
 
-# The wrapper beside this file, which is the Herdr app's herdr. The one on PATH is the real herdr in a session
-# started by hand, and that is the wrong Herdr.
-HERDR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "herdr")
+# The wrapper beside this file, so the hook works whatever PATH the session has.
+HERDR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "orchi-hc")
 HERDR_TIMEOUT = 5
 TITLE_MAX = 80
 BODY_MAX = 120

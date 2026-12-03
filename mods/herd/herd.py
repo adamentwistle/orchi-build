@@ -42,7 +42,7 @@ SUBCOMMAND = re.compile(r"^[a-z][a-z0-9-]*$")
 SESSION_ID = re.compile(r"^[0-9a-f-]{36}$", re.I)
 CONTROL = re.compile(r"[\u0000-\u001f\u007f-\u009f  ]+")
 MODEL = re.compile(rb'"model":"(claude-[a-z0-9.-]+)"')
-WAITING = re.compile(r"\b(hc wait|herdr (agent|pane) wait|bugbot-wait|switchboard-wait|gh run watch)\b|^\s*sleep\b")
+WAITING = re.compile(r"\b(hc wait|orchi-hc (agent|pane) wait|bugbot-wait|switchboard-wait|gh run watch)\b|^\s*sleep\b")
 TOOLS = {
     "Read": "r", "Grep": "r", "Glob": "r", "LS": "r", "NotebookRead": "r", "WebFetch": "r", "WebSearch": "r",
     "Bash": "b", "BashOutput": "b",

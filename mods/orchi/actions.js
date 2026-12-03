@@ -1,6 +1,5 @@
 // What a press in Orchi sends: answers, the clipboard, pasting into a terminal and the pending states.
 // No Herdr imports, so `node --test` can load this file. `exec`, `run` and `focused` are passed in.
-import { appBin } from "./launch.js";
 import { ABSOLUTE } from "./sessions.js";
 import { orchiDir } from "./settings.js";
 
@@ -37,7 +36,7 @@ export function answerProblem(text) {
 // reaches a command isn't the shape it should be. `s` is Orchi's settings, which say where its scripts are.
 export function answerArgv(home, d, text, s) {
   if (answerProblem(text) || !ID.test(d.id ?? "") || !PANE.test(d.pane ?? "") || !ABSOLUTE.test(d.board ?? "")) return null;
-  const path = [appBin(home), `${home}/.local/bin`, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].join(":");
+  const path = [`${home}/.local/bin`, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].join(":");
   const script = `${orchiDir(s, home)}/bin/switchboard-answer`;
   return [`PATH=${path}`, script, ...(d.planner ? ["--board", d.board] : [d.board]), d.pane, d.id, text];
 }

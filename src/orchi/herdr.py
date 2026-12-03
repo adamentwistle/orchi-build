@@ -387,19 +387,23 @@ class AppSettings(Files):
 
 
 class Launcher(Files):
-    """Panel sessions find ~/.local/libexec/orchi-app first on PATH, and so reach the herdr wrapper in Orchi's bin.
-    A launcher rather than a link, so it fails when the folder it points at goes, where a dangling link would fall
-    through to the real herdr."""
+    """orchi-hc in ~/.local/bin, beside orchi, runs the wrapper in Orchi's bin. A launcher rather than a link, so when
+    the folder it points at goes it fails naming that path, where a dangling link would fall through to any other
+    orchi-hc on PATH. Before it had a name of its own it was ~/.local/libexec/orchi-app/herdr, which a fix takes away
+    while it is still Orchi's, with the folder once it is empty."""
     name = "Launcher"
 
     def base(self):
         return home()
 
+    def roots(self):
+        return [] if private_window() else [local("libexec")]
+
     def wanted(self):
         if private_window():
             return {}
-        script = f'#!/bin/sh\nexec {quoted(paths.data_dir() / "bin" / "herdr")} "$@"\n'
-        return {store_mod.full(local("libexec", "orchi-app", "herdr")): Want(script.encode(), True)}
+        script = f'#!/bin/sh\nexec {quoted(paths.data_dir() / "bin" / "orchi-hc")} "$@"\n'
+        return {store_mod.full(local("bin", "orchi-hc")): Want(script.encode(), True)}
 
 
 class BrowserPane(Files):

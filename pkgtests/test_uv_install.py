@@ -60,4 +60,4 @@ def test_uv_tool_install_gives_a_working_orchi(uv, tmp_path):
     for name in DATA_FOLDERS:
         assert (data / name).is_dir(), name
     # The launcher Orchi writes runs this, so it has to keep its execute bit through the wheel.
-    assert os.access(data / "bin" / "herdr", os.X_OK)
+    assert os.access(data / "bin" / "orchi-hc", os.X_OK)

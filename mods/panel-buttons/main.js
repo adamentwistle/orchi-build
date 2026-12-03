@@ -20,9 +20,10 @@ function find(node, id) {
   return null;
 }
 
+// A rename is in the orchi.name label, which wins over the name the terminal started with.
 const nameOf = (address) => {
   const t = terminals().find((x) => x.address === address);
-  return t?.name ?? t?.labels?.["orchi.name"] ?? "";
+  return t?.labels?.["orchi.name"] || t?.name || "";
 };
 
 export default class PanelButtons extends View {

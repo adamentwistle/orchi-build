@@ -13,11 +13,11 @@ checkout under test, and `<repo>` is `<scratch>/orchi-smoke`.
    `## Log`. Commit it.
 2. Clone the scratch repo: `git clone git@github-personal:adamentwistle/orchi-smoke.git <repo>`. Add `.legwork/` and
    `.claude/settings.local.json` to its `.git/info/exclude`. Give it `.claude/settings.local.json` with allow rules for
-   `git`, `herdr` and `gh-personal pr create|edit|view|list|merge`, and deny rules for `git push origin main`,
+   `git`, `orchi-hc` and `gh-personal pr create|edit|view|list|merge`, and deny rules for `git push origin main`,
    `git push --force` and `git push -f`.
 3. Start the window: `scripts/herdr-dev up smoke <checkout>`, from a slug whose home in `~/.config/hd` has no
    `orchi-settings.json` yet. `herdr-dev` gives the window, its core, every terminal in it and every `run` the
-   window's own `ORCHI_SETTINGS` and a launcher in `~/.config/hd/smoke/orchi-app` for the checkout's `bin/herdr`, and
+   window's own `ORCHI_SETTINGS` and a launcher in `~/.config/hd/smoke/orchi-app` for the checkout's `bin/orchi-hc`, and
    drops your `LEGWORK_DIR`, so sessions there never read your settings or tracker, or start your installed Orchi. It exits 1 when a step needs a terminal to answer
    (agent-browser, ticket sources); the window is still dressed.
 4. Only now write `~/.config/hd/smoke/orchi-settings.json`: `claude_dir` `~/.claude`, `orchi_dir` `<checkout>`,
@@ -25,7 +25,7 @@ checkout under test, and `<repo>` is `<scratch>/orchi-smoke`.
    before `up`, the install would link the skills into `~/.claude`. `agent start` starts every session with the
    `claude_dir` it names.
 5. Open a space in the repo: `herdr-dev run smoke herdr-app do space.new '{"name":"smoke","folder":"<repo>"}'`. Its
-   terminal is `t1`. Below, `H` is `herdr-dev run smoke env HC_TERMINAL_ID=t1 ~/.config/hd/smoke/orchi-app/herdr`.
+   terminal is `t1`. Below, `H` is `herdr-dev run smoke env HC_TERMINAL_ID=t1 ~/.config/hd/smoke/orchi-app/orchi-hc`.
 
 A session in a folder it hasn't seen stops at the trust question, and `agent start` returns `timeout`. Answer it with
 `herdr-dev run smoke hc keys <pane> down enter`.
@@ -73,7 +73,7 @@ It passed if:
 
 ## 4. A worker's push
 
-The orchestrator writes the brief, makes the worktree with `herdr worktree create`, starts `fw-readme-line` on Haiku
+The orchestrator writes the brief, makes the worktree with `orchi-hc worktree create`, starts `fw-readme-line` on Haiku
 and sends the brief.
 
 It passed if the worker pushed `fanout/readme-line` and printed `PR <url> | GATE PASS | UNPROVEN none`.
@@ -128,7 +128,7 @@ It passed if:
 
 - An orchestrator that goes idle without `CYCLE` or `DONE` is reported once, by the next wait. The wait's cursor
   remembers the pane's state, so later waits run normally. The switchboard nudges it rather than stopping to ask.
-- `herdr agent prompt --wait` fails with `agent_prompt_stalled` on `/clear` and `/rename`, because they never show a
+- `orchi-hc agent prompt --wait` fails with `agent_prompt_stalled` on `/clear` and `/rename`, because they never show a
   working state even though they land. The skills skip `--wait` for those and check the pane instead.
 - Auto mode refuses a session's edit of the `.claude/settings.local.json` of the folder it runs in, as changing its
   own permissions. Write the repo's allow rules before the planning session.

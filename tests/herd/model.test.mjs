@@ -20,6 +20,11 @@ test("the tree comes from parents, not from names, and leaves other runs out", (
   assert.equal(found[2].name, "fw-2-scenarios");
 });
 
+test("a terminal renamed after its start shows its new name", () => {
+  const renamed = [{ address: "a", parent: "r", name: "fw-old", labels: { "orchi.name": "fw-new" }, agent: "claude-code", state: "live" }];
+  assert.equal(subtree(renamed, "r")[0].name, "fw-new");
+});
+
 test("a live process beats an ended one of the same name, and the newest ended one wins", () => {
   assert.equal(subtree(list, "t1").find((n) => n.name === "relay-bridge").address, "t4");
   const ended = [{ address: "a", parent: "r", name: "x", state: "finished" }, { address: "b", parent: "r", name: "x", state: "finished" }];

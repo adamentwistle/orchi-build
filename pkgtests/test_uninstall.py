@@ -77,6 +77,7 @@ def test_after_a_whole_setup_uninstall_leaves_nothing_of_orchis_and_everything_o
     mac, home, before, mine = setup_done
     owned = owned_paths(home)
     assert len(owned) > 50
+    assert str(home / ".local" / "bin" / "orchi-hc") in owned
     assert (home / "Library" / "LaunchAgents" / "orchi.usage-watch.plist").exists() and mac.loaded
     code, out = uninstall(capsys, "--yes")
     assert code == 0, out

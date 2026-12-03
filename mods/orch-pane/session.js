@@ -31,5 +31,5 @@ export async function findSession({ readTextFile, home, orchi }, facts) {
   return newestSession(texts.map((text, i) => text && parseSession(text, dirs[i])));
 }
 
-// hc can only name a terminal when it starts one, so bin/herdr-adapter keeps the other names in a label.
-export const terminalName = (t) => t?.name ?? t?.labels?.["orchi.name"] ?? "";
+// hc can only name a terminal when it starts one, so bin/herdr-adapter keeps a later name in a label, which wins.
+export const terminalName = (t) => t?.labels?.["orchi.name"] || t?.name || "";

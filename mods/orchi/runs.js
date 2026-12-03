@@ -11,7 +11,8 @@ const busy = (status) => status === "working" || status === "blocked";
 // Minutes since a board stamp, or null for none.
 const minutesSince = (time, now) => (Number.isFinite(toMs(time)) ? Math.max(0, Math.floor((now - toMs(time)) / 60000)) : null);
 
-const nameOf = (t) => t.name ?? t.labels?.["orchi.name"] ?? "";
+// A rename is in the label, as in terminalName.
+const nameOf = (t) => t.labels?.["orchi.name"] || t.name || "";
 
 // The `fw-<slug>` names of the run's workers that have a live terminal now. `slugs` come from the run's fanout state.
 export function liveWorkers(live, slugs) {

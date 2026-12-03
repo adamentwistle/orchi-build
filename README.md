@@ -136,7 +136,7 @@ keychain's generic password under the service `orchi-linear`. Until setup moves 
 | `layouts/`, `keys/` | The layout that holds the panels, and their keys |
 | `sounds/` | The alert sounds, with their sources |
 | `browser/` | The browser pane agents drive |
-| `bin/` | The orchestration scripts: the switchboard, the herdr wrapper, hooks |
+| `bin/` | The orchestration scripts: the switchboard, orchi-hc, hooks |
 | `skills/`, `commands/` | The Claude Code skills and commands for planning and orchestration |
 | `launchd/`, `systemd/` | The background jobs, usage-watch and the switchboard's health watcher, for a Mac and for Linux |
 | `docs/` | How each piece works, and setup |
