@@ -6,7 +6,7 @@ agents and answers for you when they need a decision.
 
 ## Install
 
-Orchi needs a Mac. Run this in a terminal:
+Orchi runs on a Mac or on Linux. Run this in a terminal:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/adamentwistle/orchi-build/main/install.sh | sh
@@ -19,8 +19,12 @@ with Herdr showing Orchi. Run `orchi` again whenever something has drifted, and 
 
 ## What you need
 
-Orchi needs a Mac, a Claude account and [legwork](https://github.com/adamentwistle/legwork). Setup installs the rest
-after you agree: Herdr, Claude Code, the GitHub CLI, Node and the smaller tools.
+Orchi needs a Mac or a Linux desktop, a Claude account and [legwork](https://github.com/adamentwistle/legwork). Setup
+installs the rest after you agree: Herdr, Claude Code, the GitHub CLI, Node and the smaller tools.
+
+**On Linux**, Orchi never runs sudo. Setup checks for git, the GitHub CLI, Node with npm, Python and notify-send, and
+when any is missing it prints the one line that installs them with your package manager (pacman, apt-get or dnf). Run
+that line, then run `orchi` again. The background jobs are systemd user timers, so they need a systemd user session.
 
 **Legwork is required.** It's the tracker Orchi works from: one Markdown file per project, each with a next prompt and a
 log. Planning reads it, each run works on one of its projects, and each run ends with its `/wrap`. A ticket from any
@@ -33,7 +37,7 @@ source needs a legwork project before Go can plan it. Setup installs legwork's p
 | --- | --- | --- |
 | Legwork | Your projects | Always on |
 | GitHub | The issues of the repos you name | `gh` signed in |
-| Linear | The teams and projects you pick | A Linear API key, kept in the keychain |
+| Linear | The teams and projects you pick | A Linear API key, kept in the keychain on a Mac or the keyring on Linux |
 | Markdown | Task files, or folders of them | Their paths |
 
 To change them later, edit `~/.config/orchi/settings.json` (see [Settings](#settings)). `orchi doctor` says what's missing.
@@ -53,10 +57,10 @@ When you already have the newest, it says so and stops.
 orchi uninstall
 ```
 
-It asks once, then removes the files, links, folders and launch agent that Orchi made. `--yes` skips the question. A
+It asks once, then removes the files, links, folders and background jobs that Orchi made. `--yes` skips the question. A
 file you changed since Orchi wrote it stays, and the list at the end names it. These stay too: the backups in
-`~/.local/state/orchi/backups`, your settings file when you changed it, the Linear key in the keychain, and the
-programs setup installed.
+`~/.local/state/orchi/backups`, your settings file when you changed it, the Linear key in the keychain or keyring, and
+the programs setup installed.
 
 Then remove the command itself:
 
@@ -122,7 +126,9 @@ its default holds. `src/orchi/settings.schema.json` is the schema. No secret eve
 | `markdown.paths` | Markdown task files, or folders of them | none |
 
 Legwork is always a source. The Linear API key is never a setting: it is `LINEAR_API_KEY` when that is set, else the
-keychain's generic password under the service `orchi-linear`. Until setup moves them, `workerLimit` in
+one Orchi keeps under the service `orchi-linear`. On a Mac that is a generic password in the login keychain. On Linux
+it is an item in the keyring (GNOME Keyring, KWallet or another Secret Service), kept with `secret-tool` from
+libsecret, which setup asks for when you add Linear. Until setup moves them, `workerLimit` in
 `~/.config/herdr-app/orchi.json`, and `teams`, `repos`, `legwork.dir` and `legwork.projects` in
 `~/.config/herdr-app/linear.json`, count for any of these keys the file leaves out.
 
