@@ -85,6 +85,13 @@ def test_the_undo_line_deletes_with_the_platforms_own_tool(monkeypatch):
     assert keychain.forget_command("orchi-linear") == "security delete-generic-password -s orchi-linear"
 
 
+def test_messages_call_the_store_a_keyring_on_linux_and_a_keychain_on_a_mac(monkeypatch):
+    monkeypatch.setattr(system, "platform", lambda: "linux")
+    assert keychain.store_name() == "keyring"
+    monkeypatch.setattr(system, "platform", lambda: "darwin")
+    assert keychain.store_name() == "keychain"
+
+
 # Setup
 
 def go(step):
@@ -132,3 +139,5 @@ def test_moving_the_key_on_linux_gives_an_undo_line_with_secret_tool(linux, home
     assert code == 0, out.getvalue()
     assert linux.keychain == {"orchi-linear": KEY} and "apiKey" not in json.loads(old.read_text())
     assert "secret-tool clear service orchi-linear account orchi" in out.getvalue()
+    assert linux.asked == ["Move your Linear API key from linear.json into the keyring?"]
+    assert "moved to the keyring" in out.getvalue() and "keychain" not in out.getvalue()

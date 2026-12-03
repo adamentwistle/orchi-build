@@ -23,6 +23,11 @@ def linux():
     return system.platform() == "linux"
 
 
+def store_name():
+    """What the user calls the store, for messages: the keychain on a Mac, the keyring on Linux."""
+    return "keyring" if linux() else "keychain"
+
+
 def find_password(service):
     """The password stored under `service`, or None when there is none, or no keychain on this computer."""
     if os.environ.get(system.SWITCH_OFF):

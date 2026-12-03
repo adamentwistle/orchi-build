@@ -19,7 +19,7 @@ API_URL = "https://api.linear.app/graphql"
 MAX_PAGES = 8
 PAGE = 250
 DONE_TYPES = ("completed", "canceled")
-NO_KEY = "no Linear API key in the keychain or LINEAR_API_KEY"
+NO_KEY = "no Linear API key in the {} or LINEAR_API_KEY"  # {} is keychain.store_name()
 BAD_KEY = "Invalid Linear API key"
 ODD = "Linear gave an answer Orchi can't read"
 
@@ -86,7 +86,7 @@ def _message(error):
 def api_key():
     key = os.environ.get("LINEAR_API_KEY", "").strip() or keychain.find_password(keychain.LINEAR_SERVICE)
     if not key:
-        raise SourceError(NO_KEY)
+        raise SourceError(NO_KEY.format(keychain.store_name()))
     # A request header carries only visible ASCII, and Linear's keys are made of it.
     if not re.fullmatch(r"[!-~]+", key):
         raise SourceError("the Linear API key has a character a key can't have")

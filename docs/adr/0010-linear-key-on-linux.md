@@ -23,11 +23,11 @@ from a shell.
   and name the package that holds it with the same install line as the system packages (`libsecret`, or
   `libsecret-tools` on apt).
 - **The undo line uses the platform's own tool**: `secret-tool clear service orchi-linear account orchi` on Linux.
-- **The word stays "keychain"** in Orchi's questions and messages on both platforms. The Secret Service is the same
-  kind of store, and one word keeps the messages and their tests the same.
+- **Messages say "keyring" on Linux** and "keychain" on a Mac, from `keychain.store_name()`, since those are the
+  words each desktop uses for its store. The module and its service name stay `keychain` and `orchi-linear`.
 
 ## Consequences
 
 - A Linux session with no Secret Service running, such as a bare SSH login, finds no key and can't keep one. The Linear
-  step then says the keychain did not keep the key, and `LINEAR_API_KEY` still works there as on a Mac.
+  step then says the keyring did not keep the key, and `LINEAR_API_KEY` still works there as on a Mac.
 - A locked keyring may show the desktop's own unlock prompt the first time Orchi reads the key in a session.
