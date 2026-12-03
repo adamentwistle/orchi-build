@@ -1,6 +1,6 @@
 # 2. The Herdr app is the only Herdr the scripts talk to
 
-Accepted, 2026-11-03.
+Accepted, 2026-11-03. Amended 2026-12-03: the adapter answers `--help`, `--version` and `--skill` itself.
 
 ## Context
 
@@ -11,8 +11,8 @@ scripts need.
 
 ## Decision
 
-Every call to `bin/herdr` goes to `bin/herdr-adapter`, which maps it onto `hc`. The wrapper never runs the real
-`herdr`, which is the wrong Herdr in an app terminal. Only the adapter does, for `--help`, `--version` and `--skill`.
+Every call to `bin/herdr` goes to `bin/herdr-adapter`, which maps it onto `hc`. Nothing runs the real `herdr`,
+which is the wrong Herdr in an app terminal. The adapter answers `--help`, `--version` and `--skill` itself.
 
 - `ORCHI_HERDR`, and the choice by `HERDR_PANE_ID`, are gone.
 - `switchboard-lock take` takes one terminal. The lock file still says `"herdr": "app"`, because the panel reads it.

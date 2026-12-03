@@ -97,9 +97,8 @@ export const NOTICE_MS = 30000;
 // Whether a notice put up at `at` has had its time. None put up is never due.
 export const noticeExpired = (at, now) => at != null && now - at >= NOTICE_MS;
 
-// The button an app orchestrator shows: "spinner", "play" or "pause". Terminal Herdr runs stay read-only.
+// The button an orchestrator shows: "spinner", "play" or "pause".
 export function pauseControl(o, pending) {
-  if (o.where !== "app") return null;
   if (pending) return "spinner";
   return o.paused ? "play" : "pause";
 }

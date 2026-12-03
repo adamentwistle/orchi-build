@@ -164,7 +164,7 @@ Each project repo's gitignored `.claude/settings.local.json` needs allow rules, 
 
 ## The herdr wrapper
 
-`bin/herdr` lets Orchi's scripts and skills talk to the Herdr app with the commands they know. Every call goes to `bin/herdr-adapter`, which maps it onto the app's `hc`. Nothing in `bin/herdr` reaches the real `/opt/homebrew/bin/herdr`, which is the wrong Herdr in an app terminal. Whatever `HC_TERMINAL_ID`, `HERDR_PANE_ID` or `ORCHI_HERDR` hold, the call goes to the adapter. The adapter itself runs the real `herdr` only for `--help`, `-h`, `--version`, `-V`, `--skill` and no arguments, because the app has nothing to say for them.
+`bin/herdr` lets Orchi's scripts and skills talk to the Herdr app with the commands they know. Every call goes to `bin/herdr-adapter`, which maps it onto the app's `hc`. Nothing in Orchi runs the real `herdr` (Homebrew's `/opt/homebrew/bin/herdr` on a Mac, `/usr/bin/herdr` on Linux), which is the wrong Herdr in an app terminal. Whatever `HC_TERMINAL_ID`, `HERDR_PANE_ID` or `ORCHI_HERDR` hold, the call goes to the adapter. The adapter answers `--help`, `-h`, `--version`, `-V`, `--skill` and no arguments itself: help lists what is mapped, the version is the adapter's name and `hc --version`, and `--skill` prints `skills/herdr/SKILL.md`.
 
 Terminal Herdr is not supported. Where the app's `hc` does a job, nothing else does it: `switchboard-lock` has no second Herdr to ask, `pane-notify` takes the terminal from `HC_TERMINAL_ID`, and a lock an older version wrote for a terminal Herdr pane counts as a switchboard that has gone.
 
@@ -176,11 +176,11 @@ So `PATH` is set when Claude Code starts. The panels start it with `~/.local/lib
 
 Two gaps follow from this. Typing `claude` by hand in such a terminal starts a session with the real `herdr`. A `zsh -c` command inside an agent gets the real one too, because of `~/.zshenv`. Claude Code's Bash tool keeps the launcher.
 
-The Orchi panel isn't affected either way. `mods/orchi/sessions.js` calls `herdr agent list` by name, and that runs as a child of the app, with no `HC_TERMINAL_ID` and no `.zshrc`, so it reaches the real one.
+The Orchi and Tickets panels aren't affected either way. They find terminals through the app's own calls and `hc`, and never run `herdr`.
 
 ### What is mapped
 
-`agent list`, `get`, `read`, `prompt`, `wait`, `send-keys`, `rename` and `start`. `pane current`, `read`, `rename`, `send-text` and `close`. `tab create`. `workspace create`. `worktree create`, `list` and `remove`. No arguments, `--help`, `-h`, `--version`, `-V` and `--skill` go to the real `herdr`.
+`agent list`, `get`, `read`, `prompt`, `wait`, `send-keys`, `rename` and `start`. `pane current`, `read`, `rename`, `send-text` and `close`. `tab create`. `workspace create`. `worktree create`, `list` and `remove`. No arguments, `--help` and `-h` print this list, `--version` and `-V` the adapter's name and `hc`'s version, and `--skill` the herdr skill.
 
 Any other call fails with `not_mapped`, because the real `herdr` is the wrong Herdr in an app terminal.
 

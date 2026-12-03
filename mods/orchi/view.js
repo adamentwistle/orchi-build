@@ -187,7 +187,7 @@ function runActions(view, o, pending, t) {
         .child(div().flex_1())
         .child(primary(`stop-yes-${o.name}`, workers ? `Stop the run and ${workers} ${workers === 1 ? "worker" : "workers"}` : "Stop the run", true, (_e, cx) => view.stopRun(o, cx), t)));
   }
-  const canStop = o.where === "app" && Boolean(o.address);
+  const canStop = Boolean(o.address);
   return h_flex().flex_none().px(8).py(5).gap(4).items_center().border_t(1).border_color(t.border)
     .when(completeOffered({ ...o, pending }, Date.now()), (e) => e.child(ghost(`complete-${o.name}`, "Mark complete", (_e, cx) => { view.completing = o.name; view.stopping = null; cx.notify(); }, t)))
     .child(div().flex_1())
@@ -201,12 +201,12 @@ function orchestratorCard(view, o, t) {
   const counts = [`${o.running.length} running`, o.queued.length ? `${o.queued.length} queued` : null].filter(Boolean).join(" · ");
   return card(t)
     .child(h_flex().id(`orch-${o.name}`).h(42).flex_none().px(12).gap(8).items_center()
-      .when(o.where === "app", (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => view.focusTerminal(o.address)))
+      .cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => view.focusTerminal(o.address))
       .child(div().size(8).flex_none().rounded_full().bg(t[dot]))
       .child(div().flex_none().text_size(14).font_semibold().child(o.project))
       .child(dim(t, o.name).flex_1().min_w(0).truncate())
       .child(div().flex_none().text_size(13).text_color(t.muted).child(status))
-      .when(o.where === "app", (e) => e.child(pauseButton(view, o, pending, t))))
+      .child(pauseButton(view, o, pending, t)))
     .child(panelBody(t).p(12).gap(12)
       .when(o.activity.updates.length > 0, (e) => e.child(latestUpdate(view, o, t)))
       .child(v_flex().gap(5)

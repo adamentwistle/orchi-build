@@ -12,7 +12,7 @@ import { briefingOf } from "./briefing.js";
 import { startClaude } from "./launch.js";
 import { queueView } from "./queue-view.js";
 import { PR_SUGGESTION, restoreSession, sessionProblems } from "./review.js";
-import { emptyWorld, loadWorld, removeHold, sessionRows, terminalAgents, ticketSessions, trustOf, writeHold } from "./sessions.js";
+import { emptyWorld, loadWorld, removeHold, sessionRows, ticketSessions, trustOf, writeHold } from "./sessions.js";
 import { ensureSwitchboard, planningDir, switchboardDir } from "./switchboard.js";
 import { readSettings } from "./settings.js";
 import { goPlan, goProblems, newSession, plannerPlace, projectStart } from "./go.js";
@@ -45,11 +45,10 @@ async function orchiTickets(argv, sleep) {
 
 const picks = () => shared(PICKS) ?? {};
 const hex = (length) => Array.from({ length }, () => Math.floor(Math.random() * 16).toString(16)).join("");
-const agents = () => terminalAgents(exec);
 // Orchi's settings: read at the start, and again on each refresh, so an edit to them counts within a minute.
 let orchiSettings = null;
 const orchi = () => (orchiSettings ??= readSettings(readTextFile, home(), appHome()));
-const io = async () => ({ exec, hc, home, readTextFile, writeTextFile, terminals, spaces, agents, now: Date.now, random: () => hex(8), discarded: () => shared(DISCARDED) ?? [], orchi: await orchi() });
+const io = async () => ({ exec, hc, home, readTextFile, writeTextFile, terminals, spaces, now: Date.now, random: () => hex(8), discarded: () => shared(DISCARDED) ?? [], orchi: await orchi() });
 
 function stored(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback; } catch { return fallback; }

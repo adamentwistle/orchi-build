@@ -9,7 +9,7 @@ const CLAUDE = JSON.stringify({ foreground: { name: "claude.exe", argv: ["claude
 const SHELL = JSON.stringify({ foreground: { name: "zsh", argv: ["/bin/zsh", "-l"] } });
 const STASH_LINE = "some output\n                                 › stashed\n──────\n❯ half typed\n";
 
-const world = ({ lock = null, live = [], agents = [], run = STARTED, get = CLAUDE, screen = "❯ half typed\n", send = { code: 0, stdout: "" } } = {}) => {
+const world = ({ lock = null, live = [], run = STARTED, get = CLAUDE, screen = "❯ half typed\n", send = { code: 0, stdout: "" } } = {}) => {
   const calls = [], writes = [];
   return {
     calls, writes,
@@ -22,35 +22,40 @@ const world = ({ lock = null, live = [], agents = [], run = STARTED, get = CLAUD
     },
     readTextFile: async (path) => (path.endsWith("/lock") ? lock : null),
     writeTextFile: async (path, text, expected) => { writes.push([path, text, expected]); return null; },
-    terminals: () => live, spaces: () => [{ id: "sp1", folder: "/h/src/orchi", machine: null }], agents: async () => agents,
+    terminals: () => live, spaces: () => [{ id: "sp1", folder: "/h/src/orchi", machine: null }],
   };
 };
 const liveT7 = [{ address: "t7", state: "live" }];
+const OLD_LOCK = '{"terminal": "wG:p1", "herdr": "terminal"}';
 
 test("a lock reads with the contract's fields", () => {
   assert.deepEqual(parseLock(LOCK), { terminal: "t7", herdr: "app", started: "2026-10-30 22:00" });
-  assert.equal(parseLock('{"terminal": "wGZ:p1", "herdr": "terminal"}').terminal, "wGZ:p1");
+  // One an older version wrote for a terminal Herdr pane still reads, so holderOf can count it as gone.
+  assert.equal(parseLock(OLD_LOCK).terminal, "wG:p1");
 });
 
 test("a lock of the wrong shape counts as none", () => {
   for (const text of ["", "not json", "null", '{"terminal": "t7"}', '{"terminal": "t7", "herdr": "cloud"}', '{"terminal": "t7; rm", "herdr": "app"}', '{"terminal": "--force", "herdr": "app"}', '{"herdr": "app"}']) assert.equal(parseLock(text), null);
 });
 
-test("a live owner holds it, in the app or terminal Herdr", () => {
-  assert.deepEqual(holderOf({ terminal: "t7", herdr: "app" }, liveT7, []), { where: "app", terminal: "t7" });
-  assert.deepEqual(holderOf({ terminal: "wG:p1", herdr: "terminal" }, [], [{ name: "x", pane: "wG:p1" }]), { where: "terminal", terminal: "wG:p1" });
+test("a live owner holds it", () => {
+  assert.deepEqual(holderOf({ terminal: "t7", herdr: "app" }, liveT7), { where: "app", terminal: "t7" });
 });
 
 test("a lock whose terminal is gone is free", () => {
-  assert.equal(holderOf({ terminal: "t7", herdr: "app" }, [], []).where, null);
-  assert.equal(holderOf({ terminal: "t7", herdr: "app" }, [{ address: "t7", state: "exited" }], []).where, null);
-  assert.equal(holderOf({ terminal: "wG:p1", herdr: "terminal" }, [], [{ name: "x", pane: "other" }]).where, null);
+  assert.equal(holderOf({ terminal: "t7", herdr: "app" }, []).where, null);
+  assert.equal(holderOf({ terminal: "t7", herdr: "app" }, [{ address: "t7", state: "exited" }]).where, null);
+});
+
+test("a lock an older version wrote for a terminal Herdr pane counts as gone", () => {
+  assert.deepEqual(holderOf(parseLock(OLD_LOCK), []), { where: null, terminal: null });
+  // Even a live app terminal with the same address isn't the owner that lock names.
+  assert.equal(holderOf(parseLock('{"terminal": "t7", "herdr": "terminal"}'), liveT7).where, null);
 });
 
 test("a switchboard that hasn't taken the lock yet still counts", () => {
-  assert.deepEqual(holderOf(null, [{ address: "t9", name: "switchboard", state: "live" }], []), { where: "app", terminal: "t9" });
-  assert.deepEqual(holderOf(null, [], [{ name: "switchboard", pane: "wG:p1" }]), { where: "terminal", terminal: "wG:p1" });
-  assert.equal(holderOf(null, [], []).where, null);
+  assert.deepEqual(holderOf(null, [{ address: "t9", name: "switchboard", state: "live" }]), { where: "app", terminal: "t9" });
+  assert.equal(holderOf(null, []).where, null);
 });
 
 test("a model choice becomes claude's flags, and a bad one falls back", () => {
@@ -75,10 +80,10 @@ test("a live lock never starts a second one", async () => {
   assert.ok(!io.calls.some((c) => c[1] === "run"));
 });
 
-test("a switchboard in terminal Herdr is left alone", async () => {
-  const io = world({ lock: '{"terminal": "wG:p1", "herdr": "terminal"}', agents: [{ name: "x", pane: "wG:p1" }] });
-  assert.equal((await ensureSwitchboard(io, {})).where, "terminal");
-  assert.ok(!io.calls.some((c) => c[1] === "run"));
+test("a lock left for a terminal Herdr pane starts a switchboard in the app", async () => {
+  const io = world({ lock: OLD_LOCK });
+  assert.deepEqual(await ensureSwitchboard(io, {}), { where: "app", terminal: "t9", started: true });
+  assert.ok(io.calls.some((c) => c[1] === "run"));
 });
 
 test("a start that loses a race finds the winner", async () => {
@@ -171,9 +176,10 @@ test("with the lock free the switchboard starts first, and the request waits for
   assert.ok(!io.calls.some((c) => c[1] === "send"));
 });
 
-test("a switchboard in terminal Herdr finds the request from its wait, so nothing is sent", async () => {
-  const io = world({ lock: '{"terminal": "wG:p1", "herdr": "terminal"}', agents: [{ name: "x", pane: "wG:p1" }] });
-  await sendRequest(io, "run atlas", {});
+test("a lock left for a terminal Herdr pane starts a switchboard, and the request waits for it", async () => {
+  const io = world({ lock: OLD_LOCK });
+  const holder = await sendRequest(io, "run atlas", {});
+  assert.equal(holder.started, true);
   assert.equal(io.writes.length, 1);
   assert.ok(!io.calls.some((c) => c[1] === "send"));
 });

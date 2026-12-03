@@ -16,7 +16,7 @@ Before issuing any control command, check that this agent runs in an app termina
 test "${HERDR_ENV:-}" = 1 && test -n "${HC_TERMINAL_ID:-}"
 ```
 
-If the check fails, say that you are not running inside Herdr and stop. Never run the `herdr` from Homebrew yourself: it is the older terminal program, the wrong Herdr here.
+If the check fails, say that you are not running inside Herdr and stop. Never run the real `herdr` yourself (Homebrew's on a Mac, `/usr/bin/herdr` on Linux): it is the older terminal program, the wrong Herdr here.
 
 ## Herdr terminal or subagent?
 

@@ -1,6 +1,6 @@
 // The sessions Go starts: briefs and boards under the switchboard's planning folder, their phases, and the rules that
 // stop a start. No Herdr imports, so `node --test` can load this file. `mods/tickets` and `mods/orchi` carry the same copy.
-import { parseEntries, field, openItems, answeredItems, latestKind, parseState, parseProgress, parseAgentList, parseItems } from "./parse.js";
+import { parseEntries, field, openItems, answeredItems, latestKind, parseState, parseProgress, parseItems } from "./parse.js";
 import { NAME, parseLock, holderOf, planningDir, switchboardDir } from "./switchboard.js";
 import { claudeDir } from "./settings.js";
 import { parseRef, shortRef } from "./refs.js";
@@ -155,13 +155,10 @@ async function readSessions(io, state, live) {
 // hc can only name a terminal when it starts one, so bin/herdr-adapter keeps the other names in a label.
 export const terminalName = (t) => t.name ?? t.labels?.["orchi.name"] ?? "";
 
-// Orchestrators in the app and in terminal Herdr, by their `orch-<project>` names.
-export function foundOrchestrators(live, agents) {
-  const app = live.filter((t) => t.state === "live" && terminalName(t).startsWith("orch-"))
-    .map((t) => ({ where: "app", name: terminalName(t), project: terminalName(t).slice(5), address: t.address, cwd: t.cwd, status: t.status }));
-  const terminal = agents.filter((a) => a.name.startsWith("orch-"))
-    .map((a) => ({ where: "terminal", name: a.name, project: a.name.slice(5), pane: a.pane, cwd: a.cwd, status: a.status }));
-  return [...app, ...terminal];
+// Orchestrators, by their `orch-<project>` names.
+export function foundOrchestrators(live) {
+  return live.filter((t) => t.state === "live" && terminalName(t).startsWith("orch-"))
+    .map((t) => ({ name: terminalName(t), project: terminalName(t).slice(5), address: t.address, cwd: t.cwd, status: t.status }));
 }
 
 // Anything but a live turn counts as stopped: a session that has exited leaves a shell, which reports neither idle nor done.
@@ -179,11 +176,6 @@ async function busyRepos(io, found, state) {
     if (!finishedRun(o.status, board ?? "")) repos.add(repo);
   }));
   return repos;
-}
-
-export async function terminalAgents(exec) {
-  const r = await exec("herdr", ["agent", "list"]).catch(() => null);
-  return r?.code === 0 ? parseAgentList(r.stdout) : [];
 }
 
 // ---- holds and waiting requests ----
@@ -253,7 +245,7 @@ async function readRequests(io) {
 }
 
 export const emptyWorld = () => ({
-  state: parseState(""), live: [], agents: [], holder: { where: null, terminal: null }, found: [], sessions: [], busy: new Set(),
+  state: parseState(""), live: [], holder: { where: null, terminal: null }, found: [], sessions: [], busy: new Set(),
   held: new Map(), requested: { start: new Set(), run: new Set() },
 });
 
@@ -261,17 +253,17 @@ export const emptyWorld = () => ({
 // `io.discarded()`, where a panel passes it, is the shared list of discarded sessions.
 export async function loadWorld(io) {
   const root = switchboardDir(io.orchi, io.home());
-  const [stateText, lockText, agents] = await Promise.all([
-    io.readTextFile(`${root}/state.md`).catch(() => null), io.readTextFile(`${root}/lock`).catch(() => null), io.agents(),
+  const [stateText, lockText] = await Promise.all([
+    io.readTextFile(`${root}/state.md`).catch(() => null), io.readTextFile(`${root}/lock`).catch(() => null),
   ]);
   const state = parseState(stateText ?? "");
   const live = (() => { try { return io.terminals(); } catch { return []; } })();
-  const found = foundOrchestrators(live, agents);
+  const found = foundOrchestrators(live);
   const [sessions, busy, holds, requested] = await Promise.all([readSessions(io, state, live), busyRepos(io, found, state), readHolds(io), readRequests(io)]);
   const discarded = (() => { try { return io.discarded?.() ?? []; } catch { return []; } })();
   const { held, stale } = heldRepos(holds, sessions, Array.isArray(discarded) ? discarded : [], io.now?.() ?? Date.now());
   await Promise.all(stale.map((session) => removeHold(io, session)));
-  return { state, live, agents, holder: holderOf(parseLock(lockText ?? ""), live, agents), found, sessions, busy, held, requested };
+  return { state, live, holder: holderOf(parseLock(lockText ?? ""), live), found, sessions, busy, held, requested };
 }
 
 const TRUST = `import json,sys

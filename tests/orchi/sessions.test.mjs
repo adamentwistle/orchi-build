@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendEntry, elapsed, emptyWorld, finishedRun, foundOrchestrators, folderTrust, heldRepos, holdFile, keptPlan, keptProblems, loadWorld, parseBoard, parseBrief, parseHold, planReady, projectProblems, removeHold, repoRun, sessionPhase, sessionRows, stamp, terminalAgents, ticketSessions, trustOf, waitingStarts, writeHold } from "../../mods/orchi/sessions.js";
+import { appendEntry, elapsed, emptyWorld, finishedRun, foundOrchestrators, folderTrust, heldRepos, holdFile, keptPlan, keptProblems, loadWorld, parseBoard, parseBrief, parseHold, planReady, projectProblems, removeHold, repoRun, sessionPhase, sessionRows, stamp, ticketSessions, trustOf, waitingStarts, writeHold } from "../../mods/orchi/sessions.js";
 import { parseEntries, openItems } from "../../mods/orchi/parse.js";
 
 const BOARD = `## plan-1 DECISION 2026-10-30 22:30
@@ -296,13 +296,13 @@ test("the real command answers true, false and missing from a stand-in file", as
   assert.ok(!r.stdout.includes("secret"));
 });
 
-test("orchestrators come from both Herdrs by their names", () => {
-  const found = foundOrchestrators([{ name: "orch-atlas", address: "t1", cwd: "/r/atlas", state: "live", status: "working" }, { name: "orch-gone", address: "t2", state: "exited" }, { name: "other", address: "t3", state: "live" }], [{ name: "orch-b", pane: "w:p1", cwd: "/r/b", status: "idle" }]);
-  assert.deepEqual(found.map((o) => [o.where, o.project]), [["app", "atlas"], ["terminal", "b"]]);
+test("orchestrators are the live terminals named orch-<project>", () => {
+  const found = foundOrchestrators([{ name: "orch-atlas", address: "t1", cwd: "/r/atlas", state: "live", status: "working" }, { name: "orch-gone", address: "t2", state: "exited" }, { name: "other", address: "t3", state: "live" }]);
+  assert.deepEqual(found, [{ name: "orch-atlas", project: "atlas", address: "t1", cwd: "/r/atlas", status: "working" }]);
 });
 
 test("an orchestrator named by the adapter is found by its label", () => {
-  const found = foundOrchestrators([{ name: null, labels: { "orchi.name": "orch-cedar" }, address: "t3d", cwd: "/r/d", state: "live", status: "working" }], []);
+  const found = foundOrchestrators([{ name: null, labels: { "orchi.name": "orch-cedar" }, address: "t3d", cwd: "/r/d", state: "live", status: "working" }]);
   assert.deepEqual(found.map((o) => [o.name, o.project, o.address]), [["orch-cedar", "cedar", "t3d"]]);
 });
 
@@ -312,12 +312,6 @@ test("a finished run that has stopped isn't running", () => {
   assert.equal(finishedRun("done", done), true);
   assert.equal(finishedRun("working", done), false);
   assert.equal(finishedRun("idle", "## atlas-1 UPDATE 2026-10-30 09:00\n"), false);
-});
-
-test("a bad agent list reads as none", async () => {
-  assert.deepEqual(await terminalAgents(async () => ({ code: 1, stdout: "" })), []);
-  assert.deepEqual(await terminalAgents(async () => { throw new Error("no herdr"); }), []);
-  assert.deepEqual(await terminalAgents(async () => ({ code: 0, stdout: "not json" })), []);
 });
 
 test("the empty world has what a first render reads", () => {
@@ -336,7 +330,7 @@ const files = (extra) => ({
   ...extra,
 });
 const standIn = (text, live = [], listing = "s1.json\ns1.md\nbad name.json\nnotes.txt\n") => ({
-  home: () => "/h", orchi: ORCHI, exec: async () => ({ code: 0, stdout: listing }), agents: async () => [],
+  home: () => "/h", orchi: ORCHI, exec: async () => ({ code: 0, stdout: listing }),
   readTextFile: async (path) => text[path] ?? null, terminals: () => live,
 });
 
@@ -375,8 +369,13 @@ test("loadWorld reads the lock for who holds the switchboard", async () => {
   assert.deepEqual(world.holder, { where: "app", terminal: "t7" });
 });
 
+test("loadWorld counts a lock an older version wrote for a terminal Herdr pane as free", async () => {
+  const world = await loadWorld(standIn(files({ [`${ROOT}/lock`]: '{"terminal": "wGZ:p1", "herdr": "terminal"}' }), [{ address: "t7", state: "live" }]));
+  assert.deepEqual(world.holder, { where: null, terminal: null });
+});
+
 test("loadWorld with nothing on disk is empty, not an error", async () => {
-  const world = await loadWorld({ home: () => "/h", exec: async () => ({ code: 1, stdout: "" }), agents: async () => [], readTextFile: async () => { throw new Error("no file"); }, terminals: () => { throw new Error("none"); } });
+  const world = await loadWorld({ home: () => "/h", exec: async () => ({ code: 1, stdout: "" }), readTextFile: async () => { throw new Error("no file"); }, terminals: () => { throw new Error("none"); } });
   assert.deepEqual(world.sessions, []);
   assert.equal(world.holder.where, null);
   assert.equal(world.busy.size, 0);
@@ -394,7 +393,7 @@ test("loadWorld reads holds and waiting starts, and removes a hold that has let 
   });
   const calls = [];
   const io = {
-    home: () => "/h", orchi: ORCHI, now: () => 30 * 60000, agents: async () => [], terminals: () => [], discarded: () => [],
+    home: () => "/h", orchi: ORCHI, now: () => 30 * 60000, terminals: () => [], discarded: () => [],
     exec: async (cmd, args) => { calls.push([cmd, ...args]); return cmd === "ls" ? { code: 0, stdout: listings[args[1]] ?? "" } : { code: 0, stdout: "" }; },
     readTextFile: async (path) => text[path] ?? null,
   };

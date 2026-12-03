@@ -8,7 +8,9 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -115,6 +117,8 @@ elif command == "label":
         t.setdefault("labels", {})[k] = v
     save()
     print(json.dumps({"address": t["address"], "labels": t["labels"]}))
+elif command == "--version":
+    print("hc 9.9.9")
 else:
     print(json.dumps({"error": {"kind": "usage", "message": command}}), file=sys.stderr)
     sys.exit(2)
@@ -184,11 +188,11 @@ class Bed:
         self.real_calls = tmp_path / "real.txt"
         stubs = tmp_path / "stubs"
         stubs.mkdir()
-        for name, text in (("hc", STUB_HC), ("herdr-app", STUB_APP), ("real-herdr", STUB_REAL)):
+        # The stub herdr on PATH stands in for the real one, which nothing may run.
+        for name, text in (("hc", STUB_HC), ("herdr-app", STUB_APP), ("herdr", STUB_REAL)):
             path = stubs / name
             path.write_text(text)
             path.chmod(0o755)
-        self.real = stubs / "real-herdr"
         self.path = f"{stubs}{os.pathsep}{os.environ['PATH']}"
         self.app_bin = tmp_path / "app-bin"
         self.app_bin.mkdir()
@@ -215,7 +219,7 @@ class Bed:
     def env(self, **extra):
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("HC_", "HERDR_", "ORCHI_"))}
-        env.update({"PATH": self.path, "HC_TERMINAL_ID": "t4", "ORCHI_HERDR_REAL": str(self.real),
+        env.update({"PATH": self.path, "HC_TERMINAL_ID": "t4",
                     "ORCHI_APP_BIN": str(self.app_bin),
                     "STUB_STATE": str(self.state), "STUB_CALLS": str(self.calls),
                     "STUB_REAL_CALLS": str(self.real_calls),
@@ -494,10 +498,43 @@ def test_an_unmapped_call_never_reaches_terminal_herdr(bed, args):
     assert not bed.real_ran()
 
 
-@pytest.mark.parametrize("args", [[], ["--help"], ["-h"], ["--version"], ["-V"], ["--skill"]])
-def test_questions_about_herdr_itself_reach_it(bed, args):
-    assert bed.ok(*args).stdout == " ".join(["real", *args]) + "\n"
+@pytest.mark.parametrize("args", [[], ["--help"], ["-h"]])
+def test_help_lists_the_mapped_calls_and_asks_nobody(bed, args):
+    out = bed.ok(*args).stdout
+    assert out.startswith("Usage: herdr ")
+    for group, verb in load(BIN / "herdr-adapter", "herdr_adapter_help").HANDLERS:
+        assert re.search(rf"^  {group} .*\b{re.escape(verb)}\b", out, re.M), (group, verb)
+    assert "not_mapped" in out
     assert bed.seen() == []
+    assert not bed.real_ran()
+
+
+@pytest.mark.parametrize("flag", ["--version", "-V"])
+def test_version_names_the_adapter_and_hc(bed, flag):
+    assert bed.ok(flag).stdout == "orchi herdr adapter\nhc 9.9.9\n"
+    assert bed.seen() == [["hc", "--version"]]
+    assert not bed.real_ran()
+
+
+def test_version_without_hc_still_names_the_adapter(bed):
+    empty = bed.tmp / "empty"
+    empty.mkdir()
+    done = subprocess.run([sys.executable, str(BIN / "herdr-adapter"), "--version"], capture_output=True, text=True,
+                          timeout=30, env=bed.env(PATH=str(empty)))
+    assert (done.returncode, done.stdout) == (0, "orchi herdr adapter\n")
+
+
+def test_skill_prints_the_herdr_skill(bed):
+    assert bed.ok("--skill").stdout == (BIN.parent / "skills" / "herdr" / "SKILL.md").read_text()
+    assert bed.seen() == []
+    assert not bed.real_ran()
+
+
+def test_the_adapter_has_no_path_to_the_real_herdr():
+    text = (BIN / "herdr-adapter").read_text()
+    assert "ORCHI_HERDR_REAL" not in text
+    assert "execv" not in text
+    assert "/opt/homebrew/bin/herdr" not in text
 
 
 # Sending

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseEntries, openItems, latestKind, parseState, parseProgress, parseItems, parseContext, parseModel, boardActivity, workerPhase, orchestratorStatus, parseAgentList, liveDecisions, answeredItems } from "../../mods/orchi/parse.js";
+import { parseEntries, openItems, latestKind, parseState, parseProgress, parseItems, parseContext, parseModel, boardActivity, workerPhase, orchestratorStatus, liveDecisions, answeredItems } from "../../mods/orchi/parse.js";
 
 const FILE = `## atlas-1 UPDATE 2026-10-30 09:00
 Run started.
@@ -234,12 +234,6 @@ test("context reads the last status line on the screen", () => {
   assert.equal(parseContext(screen), 41);
 });
 
-test("a bad agent list reply is an empty list, not an error", () => {
-  assert.deepEqual(parseAgentList("not json"), []);
-  assert.deepEqual(parseAgentList('{"result":{"agents":[{"title":"orch-atlas","cwd":"/r","pane_id":"p1","agent_status":"idle"}]}}'),
-    [{ name: "orch-atlas", cwd: "/r", pane: "p1", status: "idle" }]);
-});
-
 test("liveDecisions shows only boards with a running session and counts the rest", () => {
   const board = (id, time) => `## ${id} DECISION ${time}\nUncertain: which?\nOptions: A) a B) b\n`;
   const boards = new Map([["/live", board("atlas-2", "2026-10-30 09:00")], ["/gone", board("b-1", "2026-10-03 09:00")]]);
@@ -261,23 +255,23 @@ test("a planner's questions show as decisions and carry its terminal", () => {
   assert.deepEqual(decisions.map((d) => [d.id, d.orch, d.terminal]), [["plan-1", "plan-birch", "t9"]]);
 });
 
-test("an entry carries what a reply needs: its board, pane and which Herdr", () => {
+test("an entry carries what a reply needs: its board and pane", () => {
   const boards = new Map([["/repo", "## atlas-2 DECISION 2026-10-30 09:00\nUncertain: which?\n"]]);
-  const owners = new Map([["/repo", { name: "orch-atlas", address: "t3", pane: "t3", where: "app" }]]);
+  const owners = new Map([["/repo", { name: "orch-atlas", address: "t3", pane: "t3" }]]);
   const [d] = liveDecisions(boards, owners).decisions;
-  assert.deepEqual([d.board, d.pane, d.where, d.address, d.planner, d.terminal], ["/repo", "t3", "app", "t3", false, null]);
+  assert.deepEqual([d.board, d.pane, d.address, d.planner, d.terminal], ["/repo", "t3", "t3", false, null]);
 });
 
 test("a planner's board replies by its terminal, in the app", () => {
   const boards = new Map([["/p/s1.md", "## plan-1 DECISION 2026-10-30 09:00\nUncertain: which?\n"]]);
   const [d] = liveDecisions(boards, new Map([["/p/s1.md", { name: "plan-s1", terminal: "t9" }]])).decisions;
-  assert.deepEqual([d.board, d.pane, d.where, d.address, d.planner], ["/p/s1.md", "t9", "app", "t9", true]);
+  assert.deepEqual([d.board, d.pane, d.address, d.planner], ["/p/s1.md", "t9", "t9", true]);
 });
 
-test("an orchestrator in terminal Herdr has a pane to reply to and no address to jump to", () => {
+test("a watched orchestrator that isn't found by name has a pane to reply to and no address to jump to", () => {
   const boards = new Map([["/repo", "## atlas-2 ACTION 2026-10-30 09:00\nDo: x\n"]]);
-  const [d] = liveDecisions(boards, new Map([["/repo", { name: "orch-atlas", pane: "wGZ:p1", where: "terminal" }]])).decisions;
-  assert.deepEqual([d.pane, d.where, d.address], ["wGZ:p1", "terminal", null]);
+  const [d] = liveDecisions(boards, new Map([["/repo", { name: "orch-atlas", pane: "t4" }]])).decisions;
+  assert.deepEqual([d.pane, d.address], ["t4", null]);
 });
 
 test("answeredItems gives each closed decision and its answer, without the date", () => {

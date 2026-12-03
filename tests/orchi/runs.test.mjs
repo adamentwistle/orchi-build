@@ -69,7 +69,7 @@ test("Mark complete isn't offered while any of the run's workers is live, howeve
   assert.equal(completeOffered(card({ liveWorkers: [] }), NOW), true);
 });
 
-test("a run's live workers are its own fw- terminals that are live, in the app or in terminal Herdr", () => {
+test("a run's live workers are its own fw- terminals that are live", () => {
   const live = [
     { name: "fw-a", address: "t1", state: "live" },
     { labels: { "orchi.name": "fw-b" }, address: "t2", state: "live" },
@@ -77,10 +77,10 @@ test("a run's live workers are its own fw- terminals that are live, in the app o
     { name: "fw-other", address: "t4", state: "live" },
     { name: "orch-atlas", address: "t5", state: "live" },
   ];
-  assert.deepEqual(liveWorkers(live, [], ["a", "b", "c"]), ["fw-a", "fw-b"]);
-  assert.deepEqual(liveWorkers([], [{ name: "fw-c" }], ["a", "c"]), ["fw-c"]);
-  assert.deepEqual(liveWorkers(live, [], ["a", "a"]), ["fw-a"]);
-  assert.deepEqual(liveWorkers(live, [], []), []);
+  assert.deepEqual(liveWorkers(live, ["a", "b", "c"]), ["fw-a", "fw-b"]);
+  assert.deepEqual(liveWorkers([], ["a", "c"]), []);
+  assert.deepEqual(liveWorkers(live, ["a", "a"]), ["fw-a"]);
+  assert.deepEqual(liveWorkers(live, []), []);
 });
 
 test("the press refuses while a worker is live, and names it", () => {
