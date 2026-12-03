@@ -1,7 +1,7 @@
 """The steps bare `orchi` and `orchi doctor` run, in order. Each is one thing Orchi checks and can fix."""
 import os
 
-from orchi import claude, herdr, migrate, paths, settings, sources, tools, usage
+from orchi import claude, herdr, migrate, paths, settings, sources, system, tools, usage
 from orchi.engine import Step, broken, needs_fix, ok
 
 
@@ -51,8 +51,11 @@ def core():
     return [OrchiFiles(), SettingsFolder(), Settings()]
 
 
-def steps():
+def steps(platform=None):
     """Every step, in the order they run: the tools come first, since the Herdr steps need node and agent-browser, and
-    the Herdr reload is last. The tracker comes before the Claude steps, because its folder needs its trust answered."""
+    the Herdr reload is last. The tracker comes before the Claude steps, because its folder needs its trust answered.
+    The tools and usage-watch differ between a Mac and Linux; the platform is this computer's unless one is named."""
+    platform = platform or system.platform()
     content = herdr.steps()
-    return [*core(), migrate.OldSettings(), *tools.steps(), sources.LegworkTracker(), *claude.steps(), *content, *sources.steps(), *usage.steps(), herdr.Reload(content)]
+    return [*core(), migrate.OldSettings(), *tools.steps(platform), sources.LegworkTracker(), *claude.steps(), *content,
+            *sources.steps(), *usage.steps(platform), herdr.Reload(content)]

@@ -37,14 +37,13 @@ def test_the_steps_run_in_the_order_setup_needs_them():
     assert [s.name for s in steps.steps()] == ALL_STEPS
 
 
-def test_a_windows_or_linux_machine_is_not_ready_and_nothing_runs(mac, home):
-    for platform in ("windows", "linux"):
-        mac.platform = platform
-        code, report, _ = run_orchi()
-        assert code == 1 and report["steps"] == [] and report["ok"] is False
-        assert platform.capitalize() in report["summary"] and "not ready" in report["summary"]
-        code, report, _ = run_orchi("doctor")
-        assert code == 1 and report["steps"] == []
+def test_a_windows_machine_is_not_ready_and_nothing_runs(mac, home):
+    mac.platform = "windows"
+    code, report, _ = run_orchi()
+    assert code == 1 and report["steps"] == [] and report["ok"] is False
+    assert "Windows" in report["summary"] and "not ready" in report["summary"]
+    code, report, _ = run_orchi("doctor")
+    assert code == 1 and report["steps"] == []
     assert mac.calls == [] and not (home / ".config" / "orchi").exists()
 
 

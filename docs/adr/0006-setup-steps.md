@@ -11,7 +11,7 @@ missing after a yes, and ends with Herdr showing Orchi. These are the answers th
 ## Decision
 
 - **A Mac only.** On Windows or Linux nothing runs, doctor included, and the closing line says Orchi is not ready for
-  that system. Nothing in the steps below has a version for them.
+  that system. Nothing in the steps below has a version for them. (Linux since ADR 8, `0008-linux-setup.md`.)
 - **Order.** The settings steps, then the tools, then the Claude steps, then the Herdr content, then the ticket
   questions, then usage-watch, then the Herdr reload. The tools come first because the browser pane needs node and
   agent-browser, and the reload is last because it acts on what the content steps changed (`Step.changed`, set by the

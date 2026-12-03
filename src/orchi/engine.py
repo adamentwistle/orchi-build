@@ -228,15 +228,15 @@ def _not_started(screen, command, why):
 
 
 NOT_READY = "Orchi is not ready for {} yet."
-PLATFORMS = {"windows": "Windows", "linux": "Linux"}
+PLATFORMS = {"windows": "Windows"}
 
 
 def main(fix, as_json):
     from orchi import steps
     screen = Screen(sys.stdout, as_json=as_json)
     where = system.platform()
-    if where != "darwin":
-        # Nothing runs: the steps below are a Mac's.
+    if where not in ("darwin", "linux"):
+        # Nothing runs: the steps are a Mac's or Linux's.
         command = "orchi" if fix else "doctor"
         screen.finish(_report(command, [], False, None, NOT_READY.format(PLATFORMS.get(where, where)), ok=False))
         return EXIT_WRONG
