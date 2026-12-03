@@ -1,8 +1,10 @@
 """Tests for bin/switchboard-health-ctl.
 
 launchctl is a stub on PATH that records every call and answers `print`,
-`bootstrap` and `bootout` with exit codes each test sets. claude is a stub
-file the script only has to find. HOME is a temp directory, so nothing
+`bootstrap` and `bootout` with exit codes each test sets. systemctl is a
+stub too, recording to its own file. claude is a stub file the script only
+has to find. The script runs as on macOS unless a test says linux, whatever
+runs the tests. HOME is a temp directory, so nothing
 touches the real ~/Library/LaunchAgents or switchboard folder. The dry run is
 the real switchboard-health on /usr/bin/python3, pointed at the temp state
 directory, where it finds no state file and does nothing.
@@ -16,10 +18,13 @@ from pathlib import Path
 
 import pytest
 
+import as_platform
+
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE.parent / "switchboard-health-ctl"
 ORCHI = HERE.parent.parent
 LABEL = "orchi.switchboard-health"
+UNIT = "orchi-switchboard-health"
 DOMAIN = f"gui/{os.getuid()}"
 
 LAUNCHCTL = """#!{python}
@@ -33,6 +38,18 @@ if rc:
     print(cfg.get("error", "launchctl failed"), file=sys.stderr)
 elif args[0] == "print":
     print("gui/501/orchi.switchboard-health = {{\\n\\tstate = waiting\\n}}")
+sys.exit(rc)
+"""
+
+SYSTEMCTL = """#!{python}
+import json, sys
+args = sys.argv[1:]
+with open({calls!r}, "a") as f:
+    f.write(json.dumps(args) + "\\n")
+cfg = json.load(open({cfg!r})).get("systemctl", {{}})
+rc = cfg.get(args[1], 0) if args[:1] == ["--user"] else 2
+if rc:
+    print(cfg.get("error", "systemctl failed"), file=sys.stderr)
 sys.exit(rc)
 """
 
@@ -51,6 +68,11 @@ class Env:
         stub.write_text(LAUNCHCTL.format(python=sys.executable, calls=str(self.calls_file),
                                          cfg=str(self.cfg_file)))
         stub.chmod(0o755)
+        self.systemctl_file = tmp_path / "systemctl.jsonl"
+        stub = self.bin / "systemctl"
+        stub.write_text(SYSTEMCTL.format(python=sys.executable, calls=str(self.systemctl_file),
+                                         cfg=str(self.cfg_file)))
+        stub.chmod(0o755)
         self.launcher = self.home / ".local" / "libexec" / "orchi-app" / "herdr"
         self.launcher.parent.mkdir(parents=True)
         self.launcher.write_text("#!/bin/sh\n")
@@ -67,13 +89,25 @@ class Env:
         c.chmod(0o755)
         return d
 
-    def run(self, *args, settings=None):
+    def run(self, *args, settings=None, platform="darwin"):
         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.home)}
         if settings is not None:
             env["ORCHI_SETTINGS"] = str(settings)
-        done = subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True,
+        done = subprocess.run(as_platform.argv(platform, SCRIPT, *args), capture_output=True,
                               text=True, env=env, timeout=60)
         return done.returncode, done.stdout, done.stderr
+
+    def linux(self, *args, settings=None):
+        return self.run(*args, settings=settings, platform="linux")
+
+    def systemctl_calls(self):
+        """systemctl's arguments after --user, one list per call."""
+        if not self.systemctl_file.exists():
+            return []
+        return [json.loads(l)[1:] for l in self.systemctl_file.read_text().splitlines() if l.strip()]
+
+    def unit(self, kind, state_dir=None):
+        return (state_dir or self.state_dir) / f"{UNIT}.{kind}"
 
     def calls(self):
         if not self.calls_file.exists():
@@ -406,3 +440,180 @@ def test_unknown_command_is_a_usage_error(ctl):
 
 def test_script_is_executable():
     assert os.access(SCRIPT, os.X_OK)
+
+
+# Linux: a systemd user timer in place of the launch agent.
+
+def unit_fields(path):
+    """{section: [(key, value), ...]} for a unit file, comments left out."""
+    fields, section = {}, None
+    for line in path.read_text().splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        if line.startswith("["):
+            section = line.strip("[]")
+            fields[section] = []
+        else:
+            key, _, value = line.partition("=")
+            fields[section].append((key, value))
+    return fields
+
+
+def linux_off(ctl, **more):
+    """systemctl answers is-active with 3, as for an inactive unit."""
+    ctl.configure(systemctl={"is-active": 3, **more})
+
+
+def test_linux_on_renders_both_units_into_the_state_dir_links_them_and_starts_the_timer(ctl):
+    linux_off(ctl)
+    claude_dir = ctl.add_claude()
+    rc, out, err = ctl.linux("on")
+    assert rc == 0, err
+    service = unit_fields(ctl.unit("service"))["Service"]
+    assert ("ExecStart", f'"/usr/bin/python3" "{ORCHI / "bin" / "switchboard-health"}" "--once"') in service
+    path = dict(v.strip('"').split("=", 1) for k, v in service if k == "Environment")["PATH"]
+    assert path.split(":") == [
+        str(ctl.home / ".local" / "libexec" / "orchi-app"), str(ctl.home / ".local" / "bin"),
+        str(claude_dir), "/usr/local/bin", "/usr/bin", "/bin"]
+    assert ("StandardOutput", f"append:{ctl.state_dir / 'health.out.log'}") in service
+    assert ("StandardError", f"append:{ctl.state_dir / 'health.err.log'}") in service
+    timer = unit_fields(ctl.unit("timer"))
+    assert ("OnActiveSec", "0") in timer["Timer"] and ("OnUnitActiveSec", "5min") in timer["Timer"]
+    assert ("Unit", f"{UNIT}.service") in timer["Timer"]
+    for kind in ("service", "timer"):
+        assert "@" not in ctl.unit(kind).read_text()
+        assert "Install" not in unit_fields(ctl.unit(kind)), "nothing may start it at login"
+    assert ctl.systemctl_calls() == [
+        ["is-active", "--quiet", f"{UNIT}.timer"],
+        ["link", str(ctl.unit("service")), str(ctl.unit("timer"))],
+        ["daemon-reload"],
+        ["start", f"{UNIT}.timer"]]
+    assert ctl.calls() == [], "launchctl is the Mac's"
+    assert "switched on" in out
+
+
+def test_linux_on_shows_the_dry_run_before_it_starts_the_timer(ctl):
+    linux_off(ctl)
+    ctl.add_claude()
+    rc, out, err = ctl.linux("on")
+    assert rc == 0, err
+    assert "no state file" in out and out.index("no state file") < out.index("switched on")
+    assert not (ctl.state_dir / "health.jsonl").exists()
+
+
+def test_linux_on_gives_the_job_the_same_orchi_settings_as_the_dry_run(ctl, tmp_path):
+    linux_off(ctl)
+    ctl.add_claude()
+    settings = tmp_path / 'my "settings" 100%.json'
+    settings.write_text("{}")
+    rc, _, err = ctl.linux("on", settings=settings)
+    assert rc == 0, err
+    want = str(settings).replace("%", "%%").replace('"', '\\"')
+    assert f'Environment="ORCHI_SETTINGS={want}"\n' in ctl.unit("service").read_text()
+
+
+def test_linux_on_without_orchi_settings_writes_no_settings_line(ctl):
+    linux_off(ctl)
+    ctl.add_claude()
+    assert ctl.linux("on")[0] == 0
+    assert "ORCHI_SETTINGS" not in ctl.unit("service").read_text()
+
+
+def test_linux_on_with_state_dir_flag_uses_it_everywhere(ctl, tmp_path):
+    linux_off(ctl)
+    ctl.add_claude()
+    other = tmp_path / "elsewhere"
+    rc, _, err = ctl.linux("on", "--state-dir", str(other))
+    assert rc == 0, err
+    assert not ctl.unit("service").exists()
+    service = unit_fields(ctl.unit("service", other))["Service"]
+    assert ("StandardOutput", f"append:{other / 'health.out.log'}") in service
+    assert ["link", str(ctl.unit("service", other)), str(ctl.unit("timer", other))] in ctl.systemctl_calls()
+
+
+def test_linux_on_when_already_active_says_so_and_changes_nothing(ctl):
+    ctl.add_claude()
+    rc, out, _ = ctl.linux("on")
+    assert rc == 0 and "already on" in out
+    assert ctl.systemctl_calls() == [["is-active", "--quiet", f"{UNIT}.timer"]]
+    assert not ctl.unit("service").exists()
+
+
+def test_linux_on_without_the_launcher_is_an_error_and_starts_nothing(ctl):
+    linux_off(ctl)
+    ctl.add_claude()
+    ctl.launcher.unlink()
+    rc, _, err = ctl.linux("on")
+    assert rc == 1 and "launcher" in err
+    assert [c[0] for c in ctl.systemctl_calls()] == ["is-active"]
+
+
+@pytest.mark.parametrize("step", ["link", "daemon-reload", "start"])
+def test_linux_on_reports_a_failed_step_and_goes_no_further(ctl, step):
+    linux_off(ctl, **{step: 1, "error": f"Failed to {step}: boom"})
+    ctl.add_claude()
+    rc, out, err = ctl.linux("on")
+    assert rc == 1
+    assert f"systemctl --user {step} failed (exit 1): Failed to {step}: boom" in err
+    assert "switched on" not in out
+    done = [c[0] for c in ctl.systemctl_calls()]
+    assert done[-1] == step and "enable" not in done
+
+
+def test_linux_on_finds_claude_in_local_bin_before_nvm(ctl):
+    linux_off(ctl)
+    local = ctl.add_claude(ctl.home / ".local" / "bin")
+    ctl.add_claude(ctl.home / ".nvm" / "versions" / "node" / "v20.20.0" / "bin")
+    rc, _, err = ctl.linux("on")
+    assert rc == 0, err
+    assert f"{local}:{local}:/usr/local/bin" in ctl.unit("service").read_text()
+
+
+def test_linux_on_without_claude_is_an_error_and_starts_nothing(ctl):
+    linux_off(ctl)
+    rc, _, err = ctl.linux("on")
+    assert rc == 1 and "could not find claude" in err
+    assert [c[0] for c in ctl.systemctl_calls()] == ["is-active"]
+
+
+def test_linux_off_stops_the_timer_and_unlinks_both_units(ctl):
+    rc, out, err = ctl.linux("off")
+    assert rc == 0, err
+    assert ctl.systemctl_calls() == [
+        ["is-active", "--quiet", f"{UNIT}.timer"],
+        ["stop", f"{UNIT}.timer"],
+        ["disable", f"{UNIT}.service", f"{UNIT}.timer"]]
+    assert "switched off" in out
+
+
+def test_linux_off_when_inactive_says_so_and_exits_0(ctl):
+    linux_off(ctl)
+    rc, out, _ = ctl.linux("off")
+    assert rc == 0 and "already off" in out
+    assert [c[0] for c in ctl.systemctl_calls()] == ["is-active"]
+
+
+def test_linux_off_reports_a_failed_stop(ctl):
+    ctl.configure(systemctl={"stop": 5, "error": "Failed to stop: Access denied"})
+    rc, out, err = ctl.linux("off")
+    assert rc == 1 and "Access denied" in err and "switched off" not in out
+    assert "disable" not in [c[0] for c in ctl.systemctl_calls()]
+
+
+def test_linux_off_is_off_even_when_unlinking_fails(ctl):
+    ctl.configure(systemctl={"disable": 1, "error": "Failed to disable unit"})
+    rc, out, err = ctl.linux("off")
+    assert rc == 0 and "switched off" in out and "Failed to disable unit" in err
+
+
+def test_linux_status_says_whether_the_timer_is_active_and_never_warns_about_a_plist(ctl):
+    ctl.old_plist.parent.mkdir(parents=True)
+    ctl.old_plist.write_text("<plist/>")
+    ctl.state_dir.mkdir(parents=True)
+    (ctl.state_dir / "health.jsonl").write_text(log_line() + "\n")
+    rc, out, err = ctl.linux("status")
+    assert rc == 0, err
+    assert out.splitlines()[0] == "The health watcher is on."
+    assert "no alerts" in out and "Warning" not in out
+    linux_off(ctl)
+    assert ctl.linux("status")[1].splitlines()[0] == "The health watcher is off."

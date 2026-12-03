@@ -66,6 +66,8 @@ The plist lives in the state directory on purpose, not in `~/Library/LaunchAgent
 
 The job watches the Herdr app. It has no terminal, so the plist puts `~/.local/libexec/orchi-app` first on `PATH` so `herdr` reaches `bin/herdr`, then `~/.local/bin` for `hc` and `herdr-app`. They need nothing else from launchd: both answered with only `HOME`, `USER` and `PATH` set. `on` stops with an error if the launcher isn't there, because `herdr` would then be the real one, which shows no switchboard, and the job would start one. The error tells you to run `orchi`, which writes the launcher.
 
+On Linux the job is a systemd user timer. `on` renders `systemd/orchi-switchboard-health.service.template` and `.timer.template` into the same state directory, runs the same dry run, then `systemctl --user link`s both, runs `daemon-reload` and starts the timer. Neither is enabled and neither has an `[Install]` section, so the watcher is off after every login, as on a Mac. `off` stops the timer and unlinks both with `systemctl --user disable`. "On" means the timer is active. `on` looks for `claude` in `~/.local/bin`, where its installer puts it, after `PATH` and before `~/.nvm`.
+
 If an older copy of the plist is in `~/Library/LaunchAgents`, `on` and `status` warn that it loads at login and print the `rm` command to remove it. The script never deletes it. Switch the watcher off first, then remove the old plist.
 
 Each pass appends one JSON line to `<claude_dir>/switchboard/health.jsonl`. The job's own output goes to `health.out.log` and `health.err.log` in the same directory. Fingerprints, two-pass counts, the count of passes with nothing to watch and the last restart time are in `health-state.json` beside the log.
@@ -73,6 +75,8 @@ Each pass appends one JSON line to `<claude_dir>/switchboard/health.jsonl`. The 
 ### Desktop banners
 
 When the switchboard itself is the problem, the watcher shows a banner with `terminal-notifier` (`/opt/homebrew/bin/terminal-notifier`). It exits 3 until notification permission is granted. Open System Settings, Notifications, find `terminal-notifier` and allow notifications. Until then a banner shows as a failed notification in `health.jsonl` and the alert stays open, so the next pass tries again.
+
+On Linux the banner is `notify-send`'s, from libnotify, which setup checks for. It needs a notification daemon running in the session, which every desktop has.
 
 ## Notifications
 

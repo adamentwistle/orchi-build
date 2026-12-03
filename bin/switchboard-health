@@ -3,7 +3,8 @@
 
 Usage: switchboard-health --once [--dry-run] [--state-dir DIR]
 
-Run every 5 minutes by a launch agent (launchd/, decision 9). One pass reads
+Run every 5 minutes by a launch agent (launchd/, decision 9), or on Linux a
+systemd user timer (systemd/). One pass reads
 the switchboard's state file, DIR/state.md (written only by the switchboard
 session), and `herdr agent list`, then checks in this order:
 
@@ -49,8 +50,9 @@ deferred and sent on later passes, in check order.
 
 Every alert has a fingerprint (repo, pane, condition). One fingerprint
 prompts once and banners once, until a pass no longer sees the condition. A
-banner is /opt/homebrew/bin/terminal-notifier; a non-zero exit is logged as a
-failed banner and the fingerprint stays open, so the next pass tries again.
+banner is /opt/homebrew/bin/terminal-notifier on a Mac and notify-send on
+Linux; a non-zero exit is logged as a failed banner and the fingerprint stays
+open, so the next pass tries again.
 
 Restart (decision 10): when the switchboard is missing, the lock file DIR/lock
 is checked first (bin/switchboard-lock). A live owner, or one that can't be
@@ -116,6 +118,9 @@ DEFAULT_STATE_DIR = orchi_settings.switchboard_dir(SETTINGS)
 ORCHI_DIR = SETTINGS["orchi_dir"]
 CLAUDE_CONFIG_DIR = orchi_settings.claude_dir(SETTINGS)
 NOTIFIER = "/opt/homebrew/bin/terminal-notifier"
+NOTIFY_SEND = "notify-send"
+TITLE = "orchi switchboard"
+MAC = sys.platform == "darwin"
 WAIT = os.path.join(HERE, "switchboard-wait")
 STATE_FILE = os.path.join(DEFAULT_STATE_DIR, "state.md")  # set per pass
 LOCK = os.path.join(HERE, "switchboard-lock")
@@ -444,15 +449,19 @@ def cycle(pane):
 
 
 def notify(text):
-    """Show a macOS banner. None when terminal-notifier exited 0, else why not."""
+    """Show a banner: terminal-notifier on a Mac, notify-send on Linux. None when it exited 0, else why not."""
+    if MAC:
+        name, argv = "terminal-notifier", [NOTIFIER, "-title", TITLE, "-message", text]
+    else:
+        # "--" so a message starting with "-" is not read as an option.
+        name, argv = NOTIFY_SEND, [NOTIFY_SEND, "-a", TITLE, "--", TITLE, text]
     try:
-        done = subprocess.run([NOTIFIER, "-title", "orchi switchboard", "-message", text],
-                              capture_output=True, text=True, timeout=15)
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=15)
     except (OSError, subprocess.TimeoutExpired) as e:
-        return f"terminal-notifier: {e}"
+        return f"{name}: {e}"
     if done.returncode != 0:
         detail = (done.stderr or done.stdout).strip()[:200]
-        return f"terminal-notifier exit {done.returncode} {detail}".strip()
+        return f"{name} exit {done.returncode} {detail}".strip()
     return None
 
 

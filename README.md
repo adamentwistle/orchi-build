@@ -138,7 +138,7 @@ keychain's generic password under the service `orchi-linear`. Until setup moves 
 | `browser/` | The browser pane agents drive |
 | `bin/` | The orchestration scripts: the switchboard, the herdr wrapper, hooks |
 | `skills/`, `commands/` | The Claude Code skills and commands for planning and orchestration |
-| `launchd/` | The switchboard's health watcher job |
+| `launchd/`, `systemd/` | The background jobs, usage-watch and the switchboard's health watcher, for a Mac and for Linux |
 | `docs/` | How each piece works, and setup |
 | `tests/`, `bin/tests/` | The checks |
 

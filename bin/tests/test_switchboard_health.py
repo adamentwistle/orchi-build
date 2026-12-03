@@ -192,6 +192,7 @@ def sh(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", f"{bindir}:/usr/bin:/bin")
     # A lock is checked through bin/herdr and the adapter, which ask the hc stub.
     monkeypatch.setattr(mod, "NOTIFIER", str(note))
+    monkeypatch.setattr(mod, "MAC", True)  # banners through the terminal-notifier stub, whatever runs the tests
     monkeypatch.setattr(mod, "CTL", str(ctl))
     monkeypatch.setattr(mod, "ORCHI_DIR", "/orchi")
     monkeypatch.setattr(mod, "CLAUDE_CONFIG_DIR", "/profile")
@@ -1531,3 +1532,30 @@ def test_idle_orchestrator_past_an_answered_action_still_prompts(sh):
     sh.run()
     sh.run(at=T0 + 5 * MIN)
     assert sh.prompt_texts("SWITCHBOARD HEALTH check-in atlas")
+
+
+# Linux: the banner is notify-send's.
+
+def test_on_linux_the_banner_is_notify_sends_with_the_message_after_a_double_dash(monkeypatch):
+    mod = load_script()
+    mod.MAC = False
+    seen = []
+
+    def run(argv, **kw):
+        seen.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+    monkeypatch.setattr(subprocess, "run", run)
+    assert mod.notify("-atlas is blocked") is None
+    assert seen == [["notify-send", "-a", "orchi switchboard", "--", "orchi switchboard", "-atlas is blocked"]]
+
+
+def test_on_linux_a_failed_or_missing_notify_send_is_named(monkeypatch):
+    mod = load_script()
+    mod.MAC = False
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 1, "", "no bus\n"))
+    assert mod.notify("x") == "notify-send exit 1 no bus"
+
+    def missing(argv, **kw):
+        raise FileNotFoundError(2, "No such file or directory", argv[0])
+    monkeypatch.setattr(subprocess, "run", missing)
+    assert mod.notify("x").startswith("notify-send: ")

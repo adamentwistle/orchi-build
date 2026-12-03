@@ -1,0 +1,11 @@
+# The timer for orchi-switchboard-health.service: one pass when it is started, then one every 5 minutes after the
+# last, as the launch agent's RunAtLoad and StartInterval do on a Mac. bin/switchboard-health-ctl on starts it and off
+# stops it. It has no [Install] section, so it never starts at login, and no placeholders.
+[Unit]
+Description=Orchi switchboard health watcher, every 5 minutes
+
+[Timer]
+OnActiveSec=0
+OnUnitActiveSec=5min
+AccuracySec=1s
+Unit=orchi-switchboard-health.service
