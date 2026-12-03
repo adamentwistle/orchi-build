@@ -8,8 +8,8 @@ const MAX_DEPTH = 6;
 const QUIET_MS = 3 * 60000;
 const MODEL_NAME = /^claude-([a-z]+)-(\d+)-(\d+)/;
 
-// hc can only name a terminal when it starts one, so bin/herdr-adapter keeps the other names in a label.
-export const terminalName = (t) => t?.name ?? t?.labels?.["orchi.name"] ?? "";
+// hc can only name a terminal when it starts one, so bin/herdr-adapter keeps a later name in a label, which wins.
+export const terminalName = (t) => t?.labels?.["orchi.name"] || t?.name || "";
 export const shortName = (name) => String(name ?? "").replace(/^(fw|orch)-/, "");
 const title = (word) => word[0].toUpperCase() + word.slice(1);
 const present = (v) => (v && v !== "-" ? v : null);

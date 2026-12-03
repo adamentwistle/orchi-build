@@ -83,6 +83,15 @@ test("a run's live workers are its own fw- terminals that are live", () => {
   assert.deepEqual(liveWorkers(live, []), []);
 });
 
+test("a worker renamed after its start counts under its new name", () => {
+  const live = [
+    { name: "fw-old", labels: { "orchi.name": "fw-a" }, address: "t1", state: "live" },
+    { name: "fw-b", labels: { "orchi.name": "reviewer" }, address: "t2", state: "live" },
+  ];
+  assert.deepEqual(liveWorkers(live, ["a", "b", "old"]), ["fw-a"]);
+  assert.deepEqual(stopTargets(live, "orch-atlas", ["a", "b"]), [{ name: "fw-a", address: "t1" }]);
+});
+
 test("the press refuses while a worker is live, and names it", () => {
   assert.equal(
     completeProblem({ board: QUIET_BOARD, status: "idle", paused: false, workers: ["fw-a"] }, NOW),

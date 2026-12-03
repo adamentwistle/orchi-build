@@ -1,6 +1,7 @@
 # 2. The Herdr app is the only Herdr the scripts talk to
 
-Accepted, 2026-11-03. Amended 2026-12-03: the adapter answers `--help`, `--version` and `--skill` itself.
+Accepted, 2026-11-03. Amended 2026-12-03: the adapter answers `--help`, `--version` and `--skill` itself. ADR 11
+renames `bin/herdr` to `bin/orchi-hc`.
 
 ## Context
 

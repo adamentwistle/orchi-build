@@ -1,12 +1,12 @@
 """Tests for bin/switchboard-health.
 
-herdr is replaced by a stub on PATH that answers `agent list` and
+orchi-hc is replaced by a stub on PATH that answers `agent list` and
 `agent get` from one list of agents each test sets, records every call,
 and fails a subcommand with a herdr error code when a test asks it to.
 terminal-notifier is a stub that records its arguments and exits with a
 code each test sets. switchboard-health-ctl is a stub that records its
 arguments, so switching the watcher off never reaches launchctl. `switchboard-wait --status` is the real script,
-talking to the same herdr stub, except where a test needs a wait to show
+talking to the same orchi-hc stub, except where a test needs a wait to show
 as running. Every run passes --state-dir, so nothing touches the real
 switchboard folder.
 """
@@ -75,7 +75,7 @@ else:
     print(json.dumps({{"id": "cli", "result": {{}}}}))
 """
 
-# hc as a lock check reaches it through bin/herdr and the adapter: a terminal is live when an agent in the
+# hc as a lock check reaches it through bin/orchi-hc and the adapter: a terminal is live when an agent in the
 # herdr stub's list has that pane id or name.
 HC = """#!{python}
 import json, sys
@@ -163,7 +163,7 @@ def sh(tmp_path, monkeypatch):
     bindir.mkdir()
     herdr_cfg = tmp_path / "herdr.json"
     herdr_calls = tmp_path / "herdr-calls.jsonl"
-    stub = bindir / "herdr"
+    stub = bindir / "orchi-hc"
     stub.write_text(HERDR.format(python=sys.executable, cfg=str(herdr_cfg),
                                  calls=str(herdr_calls)))
     stub.chmod(0o755)
@@ -190,7 +190,7 @@ def sh(tmp_path, monkeypatch):
                                                           wait=str(SCRIPT.parent / "switchboard-wait")))
     waiter_entries.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bindir}:/usr/bin:/bin")
-    # A lock is checked through bin/herdr and the adapter, which ask the hc stub.
+    # A lock is checked through bin/orchi-hc and the adapter, which ask the hc stub.
     monkeypatch.setattr(mod, "NOTIFIER", str(note))
     monkeypatch.setattr(mod, "MAC", True)  # banners through the terminal-notifier stub, whatever runs the tests
     monkeypatch.setattr(mod, "CTL", str(ctl))

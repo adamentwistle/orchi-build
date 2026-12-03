@@ -15,7 +15,7 @@ NAMES = re.compile(r"Adam|(?i:herdr[ -]build)|/Users/|/home/[a-z]|~/Projects|\bE
 
 def test_the_scripts_are_found():
     names = {p.name for p in SCRIPTS}
-    assert {"herdr", "herdr-adapter", "switchboard-lock", "usage-guard", "pane-notify"} <= names
+    assert {"orchi-hc", "herdr-adapter", "switchboard-lock", "usage-guard", "pane-notify"} <= names
 
 
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: p.name)

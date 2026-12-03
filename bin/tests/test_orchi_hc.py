@@ -1,7 +1,7 @@
-"""Tests for bin/herdr, the wrapper every call to herdr goes through.
+"""Tests for bin/orchi-hc, the wrapper every call to the Herdr app goes through.
 
-The app is the only Herdr, so the wrapper has one job: hand the call to bin/herdr-adapter, whole and
-unchanged, and never to the real herdr, which is the wrong Herdr in an app terminal. A stub adapter beside the
+The wrapper has one job: hand the call to bin/herdr-adapter, whole and unchanged, and never to the real
+herdr, which is the wrong Herdr in an app terminal. A stub adapter beside the
 copied wrapper records what it was given, so these prove bytes, exit codes and the process itself. A stub herdr
 first on PATH, standing in for the real one, proves it is never run.
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
-SCRIPT = HERE.parent / "herdr"
+SCRIPT = HERE.parent / "orchi-hc"
 
 # Set by the shell or macOS, not by the wrapper.
 SHELL_VARS = {"_", "PWD", "OLDPWD", "SHLVL", "__CF_USER_TEXT_ENCODING"}
@@ -47,7 +47,7 @@ class Bed:
         # sits beside it and the real bin/herdr-adapter is never run.
         self.bin = tmp_path / "bin"
         self.bin.mkdir()
-        self.wrapper = self.bin / "herdr"
+        self.wrapper = self.bin / "orchi-hc"
         shutil.copy(SCRIPT, self.wrapper)
         self.stub(0)
 
@@ -96,7 +96,7 @@ def bed(tmp_path):
     ["caf\u00e9", "\u2192", "\U0001f600"],
     ["x" * 100_000],
 ])
-def test_arguments_reach_herdr_byte_for_byte(bed, args):
+def test_arguments_reach_the_adapter_byte_for_byte(bed, args):
     p, _, _ = bed.run(*args)
     assert p.returncode == 0
     assert bed.seen()["argv"] == [os.fsencode(a).hex() for a in args]
@@ -108,7 +108,7 @@ def test_no_arguments_stays_no_arguments(bed):
     assert bed.seen()["argv"] == []
 
 
-def test_stdin_reaches_herdr(bed):
+def test_stdin_reaches_the_adapter(bed):
     bed.run("agent", "list", stdin=b"piped\n\x00\xff")
     assert bed.seen()["stdin"] == b"piped\n\x00\xff".hex()
 
@@ -127,7 +127,7 @@ def test_exit_code_comes_back(bed, code):
 
 
 def test_the_adapter_replaces_the_wrapper_process(bed):
-    # Same pid, so a timeout or signal from a caller lands on herdr itself.
+    # Same pid, so a timeout or signal from a caller lands on the adapter itself.
     p, _, _ = bed.run("agent", "list")
     assert bed.seen()["pid"] == p.pid
 
@@ -173,8 +173,8 @@ def test_every_call_goes_to_the_adapter_and_never_the_real_herdr(bed, setting, e
 def test_adapter_is_found_through_a_symlink(bed):
     other = bed.tmp / "elsewhere"
     other.mkdir()
-    (other / "herdr").symlink_to(bed.wrapper)
-    p = subprocess.run([str(other / "herdr"), "agent", "list"], capture_output=True, env=bed.env())
+    (other / "orchi-hc").symlink_to(bed.wrapper)
+    p = subprocess.run([str(other / "orchi-hc"), "agent", "list"], capture_output=True, env=bed.env())
     assert p.returncode == 0
     assert bed.seen()["argv"] == [b"agent".hex(), b"list".hex()]
 

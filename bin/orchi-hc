@@ -1,0 +1,8 @@
+#!/bin/sh
+# orchi-hc: Orchi's one command for the Herdr app. See "orchi-hc" in docs/setup.md.
+#
+# Every call goes to herdr-adapter, which maps herdr's agent, pane, tab, workspace and worktree calls onto the
+# app's hc. It has a name of its own, so it never stands in for the real herdr, and herdr-adapter answers --help,
+# --version and --skill itself.
+self=$(realpath -- "$0") || exit 1
+exec "${self%/*}/herdr-adapter" "$@"

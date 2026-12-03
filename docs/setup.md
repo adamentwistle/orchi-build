@@ -9,14 +9,14 @@ The switchboard is a Claude Code session, on Opus at high effort unless the sess
 The Orchi panel starts it in the app when a request needs one and the lock is free: `/switchboard resume` in `orchi_dir`, on the Switchboard choice. The health watcher starts it if it dies. To start it by hand, open a tab of its own in the Orchi checkout with your profile, then start Claude Code in it:
 
 ```
-herdr tab create --cwd ~/orchi-build --env CLAUDE_CONFIG_DIR=$HOME/.claude --env DISABLE_AUTO_UPDATE=true --label switchboard
-herdr pane rename <pane id from the output> switchboard
-herdr agent start switchboard --kind claude --pane <pane id> -- --model opus --effort high
+orchi-hc tab create --cwd ~/orchi-build --env CLAUDE_CONFIG_DIR=$HOME/.claude --env DISABLE_AUTO_UPDATE=true --label switchboard
+orchi-hc pane rename <pane id from the output> switchboard
+orchi-hc agent start switchboard --kind claude --pane <pane id> -- --model opus --effort high
 ```
 
-The directory must be `orchi_dir`. Claude Code stops at a "trust this folder" question in a directory it has not seen, and `herdr agent start` then fails with `agent_not_ready`. If that happens, answer the question in the pane (`herdr agent send-keys <pane id> down enter`) and start again.
+The directory must be `orchi_dir`. Claude Code stops at a "trust this folder" question in a directory it has not seen, and `orchi-hc agent start` then fails with `agent_not_ready`. If that happens, answer the question in the pane (`orchi-hc agent send-keys <pane id> down enter`) and start again.
 
-`DISABLE_AUTO_UPDATE=true` stops oh-my-zsh asking to update when the shell starts. That question eats the first letter `herdr agent start` types, so `claude` arrives as `laude` and the start times out. The switchboard and the health watcher's restart pass it too. `herdr worktree create` has no `--env`, so fanout reads a worker pane before starting Claude and answers `n` if the question is showing.
+`DISABLE_AUTO_UPDATE=true` stops oh-my-zsh asking to update when the shell starts. That question eats the first letter `orchi-hc agent start` types, so `claude` arrives as `laude` and the start times out. The switchboard and the health watcher's restart pass it too. `orchi-hc worktree create` has no `--env`, so fanout reads a worker pane before starting Claude and answers `n` if the question is showing.
 
 In the new session type `/switchboard <project>` (a legwork project or orchestrator session name, several allowed), or `/switchboard resume` to pick up the state file. The skill loads only from that command, so "check in" or "watch" in any other session does not start a switchboard. Inside the switchboard session, "watch <project>" works too: it finds the project's `orch-<project>` pane and repo, adds it to the state file and starts the wait. The switchboard watches every repo from this one session.
 
@@ -64,7 +64,7 @@ switchboard-health-ctl off
 
 The plist lives in the state directory on purpose, not in `~/Library/LaunchAgents`. Anything in `LaunchAgents` loads at every login, which is the opposite of "only when I need it". `--state-dir DIR` puts the plist and logs somewhere else. The plist puts `/opt/homebrew/bin` and the directory of `claude` on the job's `PATH`, because launchd has neither. `on` finds `claude` on `PATH`, then under `~/.nvm`, and stops with an error if it is not there.
 
-The job watches the Herdr app. It has no terminal, so the plist puts `~/.local/libexec/orchi-app` first on `PATH` so `herdr` reaches `bin/herdr`, then `~/.local/bin` for `hc` and `herdr-app`. They need nothing else from launchd: both answered with only `HOME`, `USER` and `PATH` set. `on` stops with an error if the launcher isn't there, because `herdr` would then be the real one, which shows no switchboard, and the job would start one. The error tells you to run `orchi`, which writes the launcher.
+The job watches the Herdr app. It has no terminal, so the plist puts `~/.local/bin` first on `PATH`, for `orchi-hc`, `hc` and `herdr-app`. They need nothing else from launchd: they answer with only `HOME`, `USER` and `PATH` set. `on` stops with an error if `~/.local/bin/orchi-hc` isn't there, because every pass would then fail to reach the app. The error tells you to run `orchi`, which writes the launcher.
 
 On Linux the job is a systemd user timer. `on` renders `systemd/orchi-switchboard-health.service.template` and `.timer.template` into the same state directory, runs the same dry run, then `systemctl --user link`s both, runs `daemon-reload` and starts the timer. Neither is enabled and neither has an `[Install]` section, so the watcher is off after every login, as on a Mac. `off` stops the timer and unlinks both with `systemctl --user disable`. "On" means the timer is active. `on` looks for `claude` in `~/.local/bin`, where its installer puts it, after `PATH` and before `~/.nvm`.
 
@@ -80,7 +80,7 @@ On Linux the banner is `notify-send`'s, from libnotify, which setup checks for. 
 
 ## Notifications
 
-Only orchestrator panes and normal Claude sessions notify. The switchboard pane, /fanout worker panes and subagents stay quiet. The Herdr app plays its own sounds (see `docs/space-agents.md`), so `bin/pane-notify`, a Claude Code hook, adds only a macOS banner, with `terminal-notifier`. It asks the app which terminal it runs in, from `HC_TERMINAL_ID` with `herdr pane current`, and says nothing anywhere else.
+Only orchestrator panes and normal Claude sessions notify. The switchboard pane, /fanout worker panes and subagents stay quiet. The Herdr app plays its own sounds (see `docs/space-agents.md`), so `bin/pane-notify`, a Claude Code hook, adds only a macOS banner, with `terminal-notifier`. It asks the app which terminal it runs in, from `HC_TERMINAL_ID` with the `orchi-hc` beside it (`orchi-hc pane current`), and says nothing anywhere else.
 
 - quiet for a pane named or titled `switchboard`, a pane named `fw-<slug>` (fanout names every worker that way), a subagent, headless `claude -p` (it inherits the terminal id of the terminal that ran it), and a terminal the app cannot describe;
 - Stop shows "<name>: done" with the first line of the last message;
@@ -112,15 +112,15 @@ Without allow rules the session stalls on a permission prompt. Put these in `<or
       "Bash(~/orchi-build/bin/switchboard-state:*)",
       "Bash(/Users/me/orchi-build/bin/switchboard-lock:*)",
       "Bash(~/orchi-build/bin/switchboard-lock:*)",
-      "Bash(herdr agent list:*)",
-      "Bash(herdr agent get:*)",
-      "Bash(herdr agent read:*)",
-      "Bash(herdr agent prompt:*)",
-      "Bash(herdr agent start:*)",
-      "Bash(herdr tab create:*)",
-      "Bash(herdr pane current:*)",
-      "Bash(herdr pane rename:*)",
-      "Bash(herdr pane close:*)",
+      "Bash(orchi-hc agent list:*)",
+      "Bash(orchi-hc agent get:*)",
+      "Bash(orchi-hc agent read:*)",
+      "Bash(orchi-hc agent prompt:*)",
+      "Bash(orchi-hc agent start:*)",
+      "Bash(orchi-hc tab create:*)",
+      "Bash(orchi-hc pane current:*)",
+      "Bash(orchi-hc pane rename:*)",
+      "Bash(orchi-hc pane close:*)",
       "Bash(hc ls:*)",
       "Bash(ls ~/.claude/switchboard/requests*)",
       "Bash(rm ~/.claude/switchboard/requests/*)",
@@ -152,7 +152,7 @@ Without allow rules the session stalls on a permission prompt. Put these in `<or
 What each group is for:
 
 - The wait, answer, state and lock scripts, in both spellings, because the skill writes the path as `<orchi_dir>/bin/<script>`, which may come out with `~` or in full, and a rule matches the command as typed.
-- `herdr agent list|get|read` to find panes and read their status line, `prompt` to relay and cycle, `start` and `tab create` to open an orchestrator pane for "run <project>". `pane current` and `pane rename` so the switchboard can give its own pane the name the health watcher looks for. `pane close` and `hc ls` to find and close a planner after a handover.
+- `orchi-hc agent list|get|read` to find panes and read their status line, `prompt` to relay and cycle, `start` and `tab create` to open an orchestrator pane for "run <project>". `pane current` and `pane rename` so the switchboard can give its own pane the name the health watcher looks for. `pane close` and `hc ls` to find and close a planner after a handover.
 - `ls` and `rm` on `requests/` to take the panel's requests and delete each one once handled, and `Edit` on `planning/` for the `STARTED` line.
 - `usage-guard --check` and `switchboard-health-ctl on|off|status` from `<orchi_dir>/bin`, in both spellings, so the switchboard can read usage and switch the health watcher on and off itself.
 - `grep`, `tail` and `date` to read the switchboard files and take times.
@@ -162,27 +162,29 @@ What each group is for:
 
 Each project repo's gitignored `.claude/settings.local.json` needs allow rules, with the command `github.command` names in place of `gh` (`gh-personal`, say), for `Bash(gh pr create:*)`, `Bash(gh pr edit:*)`, and `Bash(git push origin fanout/*)` style pushes from worktrees, plus `Bash(gh pr merge:*)` only on repos whose owner is in `github.own_owners`, when the roadmap says to merge. Add deny rules for `git push origin main`, `git push --force` and `git push -f`. Without the allow rules the permission classifier stalls a run waiting on an approval; never commit these rules on a shared repo.
 
-## The herdr wrapper
+## orchi-hc
 
-`bin/herdr` lets Orchi's scripts and skills talk to the Herdr app with the commands they know. Every call goes to `bin/herdr-adapter`, which maps it onto the app's `hc`. Nothing in Orchi runs the real `herdr` (Homebrew's `/opt/homebrew/bin/herdr` on a Mac, `/usr/bin/herdr` on Linux), which is the wrong Herdr in an app terminal. Whatever `HC_TERMINAL_ID`, `HERDR_PANE_ID` or `ORCHI_HERDR` hold, the call goes to the adapter. The adapter answers `--help`, `-h`, `--version`, `-V`, `--skill` and no arguments itself: help lists what is mapped, the version is the adapter's name and `hc --version`, and `--skill` prints `skills/herdr/SKILL.md`.
+`orchi-hc` is Orchi's command for the Herdr app. The skills, the switchboard scripts and the health watcher call it with the agent, pane, tab and worktree commands they know, such as `orchi-hc agent list`. It is a different name from the real `herdr` (Homebrew's `/opt/homebrew/bin/herdr` on a Mac, `/usr/bin/herdr` on Linux), so both stay on `PATH` and neither hides the other. Nothing in Orchi runs the real `herdr`, which is the wrong Herdr in an app terminal.
+
+`bin/orchi-hc` is one `exec` of `bin/herdr-adapter`, which maps each call onto the app's `hc`. Whatever `HC_TERMINAL_ID`, `HERDR_PANE_ID` or `ORCHI_HERDR` hold, the call goes to the adapter. The adapter answers `--help`, `-h`, `--version`, `-V`, `--skill` and no arguments itself: help lists what is mapped, the version is the adapter's name and `hc --version`, and `--skill` prints `skills/herdr/SKILL.md`. `bin/tests/test_orchi_hc.py` proves the arguments, stdin, stdout, stderr, exit code, environment and process id all come through unchanged.
+
+`orchi` writes a launcher at `~/.local/bin/orchi-hc`, which runs `bin/orchi-hc` in the checkout it installed. `~/.local/bin` is on `PATH` already, for `hc` and `herdr-app`, so `orchi-hc` works in every terminal, an agent's Bash tool and a `zsh -c` command alike. If the checkout it points at goes, the launcher fails, and the next `orchi` run writes it again with the new path. `orchi uninstall` removes it with Orchi's other owned files.
+
+Older versions called the wrapper `herdr` and put its launcher at `~/.local/libexec/orchi-app/herdr`, first on the `PATH` of the sessions Orchi started. The next `orchi` run removes that launcher and its folder, but only if they are still the ones `orchi` wrote, and `orchi doctor` names the launcher as no longer shipped until then.
+
+The panels start Claude Code with `HERDR_ENV=1`, which `/fanout` checks before it uses panes, and `agent start` here does the same, so an orchestrator hands it to its workers. When Orchi's settings set `claude_dir`, both also give the session `CLAUDE_CONFIG_DIR` set to it, so it runs under the profile the panels read, whatever `~/.zshrc` sets. Neither changes `PATH`.
 
 Terminal Herdr is not supported. Where the app's `hc` does a job, nothing else does it: `switchboard-lock` has no second Herdr to ask, `pane-notify` takes the terminal from `HC_TERMINAL_ID`, and a lock an older version wrote for a terminal Herdr pane counts as a switchboard that has gone.
 
-The wrapper is one `exec` in a shell script. `bin/tests/test_herdr_wrapper.py` proves the arguments, stdin, stdout, stderr, exit code, environment and process id all come through unchanged.
+The Orchi and Tickets panels find terminals through the app's own calls and `hc`, and never run `orchi-hc`.
 
-**It's on only for agents the app starts.** A shell line can't do this. `~/.zshenv` puts Homebrew first in every zsh, so `PATH` set when a terminal starts loses to the real `herdr`, and a line in `~/.zshrc` would change `herdr` in every other app terminal too, which Orchi doesn't do to a terminal it didn't start.
-
-So `PATH` is set when Claude Code starts. The panels start it with `~/.local/libexec/orchi-app` first on `PATH`, and `agent start` here does the same, with `HERDR_ENV=1`, which `/fanout` checks before it uses panes, so an orchestrator hands both to its workers. When Orchi's settings set `claude_dir`, both also give the session `CLAUDE_CONFIG_DIR` set to it, so it runs under the profile the panels read, whatever `~/.zshrc` sets. That folder holds one file, a `herdr` launcher that `orchi` writes, which runs `bin/herdr`. If the folder it points at goes, such as when `orchi` is removed, the launcher fails rather than falling back to the real `herdr`. The next `orchi` run writes it again with the new path. Every other app terminal keeps the real one.
-
-Two gaps follow from this. Typing `claude` by hand in such a terminal starts a session with the real `herdr`. A `zsh -c` command inside an agent gets the real one too, because of `~/.zshenv`. Claude Code's Bash tool keeps the launcher.
-
-The Orchi and Tickets panels aren't affected either way. They find terminals through the app's own calls and `hc`, and never run `herdr`.
+Allow rules written for the old name, such as `Bash(herdr agent list:*)`, no longer match. Change each to `orchi-hc`, as in "Allow rules the switchboard session needs".
 
 ### What is mapped
 
 `agent list`, `get`, `read`, `prompt`, `wait`, `send-keys`, `rename` and `start`. `pane current`, `read`, `rename`, `send-text` and `close`. `tab create`. `workspace create`. `worktree create`, `list` and `remove`. No arguments, `--help` and `-h` print this list, `--version` and `-V` the adapter's name and `hc`'s version, and `--skill` the herdr skill.
 
-Any other call fails with `not_mapped`, because the real `herdr` is the wrong Herdr in an app terminal.
+Any other call fails with `not_mapped`. Use `hc` for it instead.
 
 ### How the app differs
 
@@ -193,7 +195,7 @@ Any other call fails with `not_mapped`, because the real `herdr` is the wrong He
 - `workspace create` opens a labelled tab in the first space on this Mac, from `herdr-app ls`, because the watcher that calls it has no terminal and so no space. It returns `workspace`, `tab` and `root_pane` as `herdr` does, and fails with `no_space` if the window is closed or every space is on another machine.
 - A new tab comes from `hc run` with `herdr.space` and `herdr.tab` labels, never from `tab.new`, which selects the tab and takes focus even in a space that isn't shown. The shell runs under `/usr/bin/env` when `--env` is given, because `hc run` has no `--env`.
 - The `workspace_id` of `worktree create` is the worktree's path, which is what `worktree remove --workspace` takes.
-- `agent start` fails with `no_launcher` if `~/.local/libexec/orchi-app/herdr` isn't there, because the agent would reach the real `herdr`.
+- `agent start` fails with `no_launcher` if `~/.local/bin/orchi-hc` isn't there, because the agent's skills would fail at their first call.
 - `agent prompt` sends with `HC_TERMINAL_ID` removed. From a terminal, `hc send` adds an `<hc from=...>` tag, and Claude Code then answers `/clear` or `/rename` as text instead of running it.
 - `agent prompt` presses Ctrl+S first when Claude Code is running and no `› stashed` hint shows. `hc send` adds to whatever is unsent and presses Enter, so a command left by Put in terminal would run with the text joined on. Claude Code puts the line back after the submit, including after `/clear`. Text typed over a held stash still goes, because Ctrl+S would replace the stash.
 - `pane send-text` takes letters and digits only, because `hc send` always presses Enter.
@@ -203,7 +205,7 @@ Any other call fails with `not_mapped`, because the real `herdr` is the wrong He
 
 ## Linking the skills and scripts
 
-Claude Code reads the skills and commands from `claude_dir`, so link them there from the checkout. Then a pull is the install. A few scripts go in `<claude_dir>/bin`, which goes on your `PATH`: add `export PATH="$HOME/.claude/bin:$PATH"` to `~/.zshrc`. Put only these there, not the whole of `bin/`, because `bin/herdr` on every shell's `PATH` would change `herdr` in every app terminal (see "The herdr wrapper").
+Claude Code reads the skills and commands from `claude_dir`, so link them there from the checkout. Then a pull is the install. A few scripts go in `<claude_dir>/bin`, which goes on your `PATH`: add `export PATH="$HOME/.claude/bin:$PATH"` to `~/.zshrc`. Put only these there, not the whole of `bin/`. `orchi-hc` is on `PATH` already, from the launcher `orchi` writes in `~/.local/bin` (see "orchi-hc").
 
 ```
 O=~/orchi-build C=~/.claude    # your orchi_dir and claude_dir

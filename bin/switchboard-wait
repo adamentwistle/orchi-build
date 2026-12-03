@@ -84,8 +84,8 @@ is ignored.
 
 Otherwise it waits, and returns as soon as:
   - a new DECISION, ACTION, UPDATE, CYCLE or DONE entry lands in a watched repo
-  - a watched pane goes idle or done (see above), blocked or gone, or a herdr call
-    fails ("unreachable": a timeout, herdr missing, or any error other than
+  - a watched pane goes idle or done (see above), blocked or gone, or an orchi-hc call
+    fails ("unreachable": a timeout, orchi-hc missing, or any error other than
     agent_not_found; reported once)
   - the weekly all-models or Fable usage reaches 99% (the usage cache)
   - a file appears in requests/ beside the state file, the Orchi panel's way
@@ -95,7 +95,7 @@ Otherwise it waits, and returns as soon as:
 
 Prints one line per event: "<repo-name> <what>", or "requests" alone. Exit 0
 on an event, 124 on timeout, 2 on bad arguments. Foreground only, hard timeout:
-every herdr call has its own 30 s timeout and the overall deadline always holds.
+every orchi-hc call has its own 30 s timeout and the overall deadline always holds.
 """
 import fcntl
 import json
@@ -122,7 +122,7 @@ PIDS_NAME = "switchboard-wait.pids"
 HERDR_TIMEOUT = 30
 STARTED = time.time()  # this process's start, as listed in the pids file
 POLL = 10
-UNREACHABLE = "unreachable"  # a herdr call that failed; herdr's own states pass through
+UNREACHABLE = "unreachable"  # an orchi-hc call that failed; herdr's own states pass through
 STATE_FILE = (os.environ.get("SWITCHBOARD_STATE")
               or os.path.join(orchi_settings.switchboard_dir(), "state.md"))
 STAMP = re.compile(r"(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})")
@@ -327,14 +327,14 @@ def pane_status(pane, deadline):
     if limit <= 0:
         return None
     try:
-        done = subprocess.run(["herdr", "agent", "get", pane], capture_output=True,
+        done = subprocess.run(["orchi-hc", "agent", "get", pane], capture_output=True,
                               text=True, timeout=limit)
     except subprocess.TimeoutExpired:
         return (UNREACHABLE, None) if limit >= HERDR_TIMEOUT else None
     except OSError:
         return (UNREACHABLE, None)
     try:
-        # herdr prints a result on stdout, and an error as JSON on stderr.
+        # orchi-hc prints a result on stdout, and an error as JSON on stderr.
         reply = json.loads(done.stdout if done.stdout.strip() else done.stderr)
         if "result" not in reply:
             gone = reply["error"]["code"] == "agent_not_found"

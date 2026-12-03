@@ -108,25 +108,51 @@ MAPPED = set(_ADAPTER.HANDLERS)
 ABOUT = set(_ADAPTER.ABOUT)  # the adapter answers these itself
 
 
-CALL = re.compile(r"(?<![\w.<>-])herdr(?![\w-])((?:\s+[^\s`;|&)#]+){1,2})")
+CALL = re.compile(r"(?<![\w.<>-])orchi-hc(?![\w-])((?:\s+[^\s`;|&)#]+){1,2})")
+# A call by the real Herdr's name, which on PATH is the terminal Herdr, not the app.
+BARE = re.compile(r"(?<![\w.<>-])herdr(?![\w-])\s+[\w-]")
+
+
+def code(text):
+    """text's code blocks and code spans."""
+    blocks = re.findall(r"```.*?```", text, re.S)
+    return blocks + re.findall(r"`([^`]+)`", re.sub(r"```.*?```", "", text, flags=re.S))
 
 
 def unmapped(text):
-    """The herdr calls in text's code spans and code blocks that bin/herdr-adapter has no mapping for."""
-    blocks = re.findall(r"```.*?```", text, re.S)
-    spans = re.findall(r"`([^`]+)`", re.sub(r"```.*?```", "", text, flags=re.S))
+    """The orchi-hc calls in text's code spans and code blocks that bin/herdr-adapter has no mapping for."""
     found = []
-    for code in blocks + spans:
-        for args in CALL.findall(code):
+    for snippet in code(text):
+        for args in CALL.findall(snippet):
             words = tuple(args.split())
             if words[0] not in ABOUT and words[:2] not in MAPPED:
                 found.append(words)
     return found
 
 
-def test_every_herdr_call_in_a_skill_is_one_the_app_maps():
+def bare_calls(text):
+    """The calls in text's code that go to herdr by name rather than to orchi-hc."""
+    return [m.group(0) for c in code(text) for m in BARE.finditer(c)]
+
+
+def test_no_skill_calls_herdr_by_name():
+    # docs/adr/0011: herdr on PATH is the real Herdr, so Orchi's calls go through orchi-hc.
+    assert [(name, call) for name, text in orchi_texts() for call in bare_calls(text)] == []
+
+
+def test_a_call_by_herdrs_name_is_caught():
+    for text in ("`herdr agent list`", "```\nherdr pane read t7 --lines 5\n```", "`<orchi_dir>/bin/herdr agent read t7`",
+                 "`herdr --help`"):
+        assert bare_calls(text), text
+    for text in ("`orchi-hc agent list`", "the `herdr` skill", "`herdr-browser open x`", "the herdr.space label `herdr.space`",
+                 "the Herdr app needs a herdr call"):
+        assert bare_calls(text) == [], text
+
+
+def test_every_orchi_hc_call_in_a_skill_is_one_the_app_maps():
     # The app is the only Herdr (docs/adr/0002), and bin/herdr-adapter fails any call it has no mapping for.
     assert ("agent", "prompt") in MAPPED
+    assert any(CALL.search(c) for _, text in orchi_texts() for c in code(text))
     found = [(name, call) for name, text in orchi_texts() for call in unmapped(text)]
     assert found == []
     # agent start maps only Claude Code.
@@ -135,18 +161,20 @@ def test_every_herdr_call_in_a_skill_is_one_the_app_maps():
 
 def other_kinds(text):
     """The kinds other than claude that text starts an agent with."""
-    return [k for k in re.findall(r"herdr agent start [^`]*?--kind[= ]\"?(\w+)", text) if k != "claude"]
+    return [k for k in re.findall(r"orchi-hc agent start [^`]*?--kind[= ]\"?(\w+)", text) if k != "claude"]
 
 
 TERMINAL_HERDR = re.compile(r"terminal Herdr|\bw[0-9A-Za-z]+:p\d|<app\|terminal>|herdr --machine")
 
 
 def test_any_call_the_adapter_refuses_is_caught():
-    for text in ("Run `herdr status` first.", "`herdr foo bar`", "`herdr agent`", "```\nherdr --machine x agent list\n```",
-                 "`herdr -v agent list`", "`herdr pane split --current`", "`<orchi_dir>/bin/herdr pane split --current`"):
+    for text in ("Run `orchi-hc status` first.", "`orchi-hc foo bar`", "`orchi-hc agent`",
+                 "```\norchi-hc --machine x agent list\n```", "`orchi-hc -v agent list`",
+                 "`orchi-hc pane split --current`", "`<orchi_dir>/bin/orchi-hc pane split --current`"):
         assert unmapped(text), text
-    for text in ("`herdr agent list`", "`herdr --help`", "the Herdr app needs a herdr call", "the `herdr` skill",
-                 "`herdr-browser open x`", "`<orchi_dir>/bin/herdr agent read t7`", "```\nherdr pane read t7 --lines 5\n```"):
+    for text in ("`orchi-hc agent list`", "`orchi-hc --help`", "the Herdr app needs an orchi-hc call", "the `herdr` skill",
+                 "`herdr-browser open x`", "`<orchi_dir>/bin/orchi-hc agent read t7`",
+                 "```\norchi-hc pane read t7 --lines 5\n```"):
         assert unmapped(text) == [], text
 
 
@@ -159,12 +187,12 @@ def test_terminal_ids_and_other_kinds_are_caught():
     for text in ("pane `wGZ:p1`", "a pane like `w1:p1`", "`w12:p3`"):
         assert TERMINAL_HERDR.search(text), text
     assert TERMINAL_HERDR.search("pane t7 in the app") is None
-    assert other_kinds("```\nherdr agent start x --pane t3 \\\n  --kind codex\n```") == ["codex"]
-    assert other_kinds("`herdr agent start x --kind claude --pane t3`") == []
-    assert other_kinds("`herdr agent start x --kind=codex --pane t3`") == ["codex"]
-    assert other_kinds("`herdr agent start x --pane t3\n  --kind codex`") == ["codex"]
-    assert unmapped("`herdr pane split --cwd x\n  --no-focus`") == [("pane", "split")]
-    assert unmapped("`herdr\n  pane split`") == [("pane", "split")]
+    assert other_kinds("```\norchi-hc agent start x --pane t3 \\\n  --kind codex\n```") == ["codex"]
+    assert other_kinds("`orchi-hc agent start x --kind claude --pane t3`") == []
+    assert other_kinds("`orchi-hc agent start x --kind=codex --pane t3`") == ["codex"]
+    assert other_kinds("`orchi-hc agent start x --pane t3\n  --kind codex`") == ["codex"]
+    assert unmapped("`orchi-hc pane split --cwd x\n  --no-focus`") == [("pane", "split")]
+    assert unmapped("`orchi-hc\n  pane split`") == [("pane", "split")]
 
 
 def test_the_switchboard_takes_the_lock_with_its_terminal_alone():

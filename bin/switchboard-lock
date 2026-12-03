@@ -24,8 +24,8 @@ release  remove the lock. No lock is fine.
 show     print one line. "free: ..." when a switchboard may start, otherwise
          where the running one is.
 
-An owner is alive while `herdr agent get <terminal>` answers, asked through
-bin/herdr. agent_not_found means its terminal has gone or no longer runs Claude
+An owner is alive while `orchi-hc agent get <terminal>` answers, asked through
+bin/orchi-hc. agent_not_found means its terminal has gone or no longer runs Claude
 Code. A lock an older version wrote for a terminal Herdr pane ("herdr":
 "terminal") is gone without asking, because the app has never heard of it
 (docs/adr/0002). Any other failure can't say, and counts as alive,
@@ -54,7 +54,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import orchi_settings  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-WRAPPER = os.path.join(HERE, "herdr")
+WRAPPER = os.path.join(HERE, "orchi-hc")
 HERDR_TIMEOUT = 30
 GONE = ("agent_not_found",)
 TERMINAL = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.-]*")
@@ -110,12 +110,12 @@ def state_of(owner):
         done = subprocess.run([WRAPPER, "agent", "get", owner["terminal"]], capture_output=True,
                               text=True, errors="replace", timeout=HERDR_TIMEOUT)
     except subprocess.TimeoutExpired:
-        return unknown(owner, f"herdr timed out after {HERDR_TIMEOUT} s")
+        return unknown(owner, f"orchi-hc timed out after {HERDR_TIMEOUT} s")
     except OSError as e:
-        return unknown(owner, f"could not run herdr: {e}")
+        return unknown(owner, f"could not run orchi-hc: {e}")
     if done.returncode == 0:
         return where(owner)
-    # herdr prints an error as JSON on stderr.
+    # orchi-hc prints an error as JSON on stderr.
     try:
         code = json.loads(done.stderr if done.stderr.strip() else done.stdout)["error"]["code"]
     except (ValueError, KeyError, TypeError):

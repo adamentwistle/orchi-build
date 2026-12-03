@@ -42,9 +42,9 @@ def world(tmp_path):
     app.chmod(0o755)
     (repo / "src" / "orchi" / "__init__.py").write_text("")
     (repo / "src" / "orchi" / "__main__.py").write_text(FAKE_ORCHI)
-    herdr = repo / "bin" / "herdr"
-    herdr.write_text('#!/bin/sh\necho "checkout herdr $*"\n')
-    herdr.chmod(0o755)
+    wrapper = repo / "bin" / "orchi-hc"
+    wrapper.write_text('#!/bin/sh\necho "checkout orchi-hc $*"\n')
+    wrapper.chmod(0o755)
     # No front app to hand focus back to, so the test never brings a real app forward.
     lsappinfo = tools / "lsappinfo"
     lsappinfo.write_text("#!/bin/sh\nexit 0\n")
@@ -102,18 +102,18 @@ def test_the_window_and_the_install_get_the_windows_settings(world):
 
 def test_the_launcher_runs_the_checkout_under_test(world):
     run(world, "up", "t", str(world["repo"]))
-    r = subprocess.run([str(window(world) / "orchi-app" / "herdr"), "agent", "list"], capture_output=True, text=True)
-    assert r.stdout == "checkout herdr agent list\n"
+    r = subprocess.run([str(window(world) / "orchi-app" / "orchi-hc"), "agent", "list"], capture_output=True, text=True)
+    assert r.stdout == "checkout orchi-hc agent list\n"
 
 
 def test_the_launcher_follows_install_to_another_checkout(world, tmp_path):
     run(world, "up", "t", str(world["repo"]))
     other = tmp_path / "other checkout"
     shutil.copytree(world["repo"], other)
-    (other / "bin" / "herdr").write_text('#!/bin/sh\necho "other herdr $*"\n')
+    (other / "bin" / "orchi-hc").write_text('#!/bin/sh\necho "other orchi-hc $*"\n')
     run(world, "install", "t", str(other))
-    r = subprocess.run([str(window(world) / "orchi-app" / "herdr"), "x"], capture_output=True, text=True)
-    assert r.stdout == "other herdr x\n"
+    r = subprocess.run([str(window(world) / "orchi-app" / "orchi-hc"), "x"], capture_output=True, text=True)
+    assert r.stdout == "other orchi-hc x\n"
 
 
 def test_up_fails_when_the_launcher_cannot_be_written(world):

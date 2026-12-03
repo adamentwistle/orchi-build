@@ -152,8 +152,8 @@ async function readSessions(io, state, live) {
   return sessions.filter(Boolean);
 }
 
-// hc can only name a terminal when it starts one, so bin/herdr-adapter keeps the other names in a label.
-export const terminalName = (t) => t.name ?? t.labels?.["orchi.name"] ?? "";
+// hc can only name a terminal when it starts one, so bin/herdr-adapter keeps a later name in a label, which wins.
+export const terminalName = (t) => t.labels?.["orchi.name"] || t.name || "";
 
 // Orchestrators, by their `orch-<project>` names.
 export function foundOrchestrators(live) {

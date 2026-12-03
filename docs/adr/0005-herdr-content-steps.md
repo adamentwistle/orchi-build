@@ -17,8 +17,9 @@ deletes a file it didn't put there. These are the answers that shape the eight s
   dangle, and Herdr doesn't reload a linked mod. The old script linked the themes. They are copied now, and a link
   from an older install is backed up and replaced. The browser command and the launcher are small scripts that hold
   an absolute path, so the browser's files are copied to `~/.local/libexec/herdr-browser`, where they survive the data
-  folder moving. The launcher points into the data folder on purpose: it fails when that folder goes, where a link or
-  the real `herdr` would not. Its check compares the path, so the next `orchi` run after an update writes the new one.
+  folder moving. The launcher points into the data folder on purpose: it fails when that folder goes, where a link
+  would not. Its check compares the path, so the next `orchi` run after an update writes the new one. ADR 11 gave
+  it its own name, `~/.local/bin/orchi-hc`.
 - **Ownership replaces the stop-before-losing-files guard.** The old script copied with `--delete`, so it stopped when
   that would lose a file. A step now removes a file only when Orchi made it, nobody has changed it since, and the
   package no longer ships it (`Context.remove`). A file in a mod's folder that Orchi didn't put there stays, as do the

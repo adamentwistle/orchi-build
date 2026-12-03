@@ -9,7 +9,7 @@ Usage: switchboard-answer REPO PANE ID ANSWER
        switchboard-answer --finish REPO WHY
 
 The first form sends "SWITCHBOARD ANSWER <id>: <answer>" to the pane with
-`herdr agent prompt`, then appends "ANSWERED <id>: <answer> (<date>)" to
+`orchi-hc agent prompt`, then appends "ANSWERED <id>: <answer> (<date>)" to
 REPO/.legwork/switchboard.md. It refuses, sending and writing nothing, when
 ID is not an open DECISION or ACTION in that file: no such entry, already
 ANSWERED, or replaced. Open is decided by switchboard-wait's own parser.
@@ -44,7 +44,7 @@ byte: quotes, colons and spaces are kept. A newline (or carriage return) is
 refused, because it would submit the prompt early and split the file line.
 The date is "%F %H:%M", local time.
 
-If herdr fails (including a missing herdr or a 30 s timeout) nothing is
+If orchi-hc fails (including a missing orchi-hc or a 30 s timeout) nothing is
 written. The send comes first; the write follows only on success.
 
 Exit 0 done, 1 refused or failed, 2 bad arguments.
@@ -87,17 +87,17 @@ def bad_text(label, text):
 
 
 def send(pane, text):
-    """None when herdr took the prompt, else why not."""
+    """None when orchi-hc took the prompt, else why not."""
     try:
-        done = subprocess.run(["herdr", "agent", "prompt", pane, text],
+        done = subprocess.run(["orchi-hc", "agent", "prompt", pane, text],
                               capture_output=True, text=True, timeout=HERDR_TIMEOUT)
     except subprocess.TimeoutExpired:
-        return f"herdr timed out after {HERDR_TIMEOUT} s"
+        return f"orchi-hc timed out after {HERDR_TIMEOUT} s"
     except OSError as e:
-        return f"could not run herdr: {e}"
+        return f"could not run orchi-hc: {e}"
     if done.returncode != 0:
         detail = (done.stderr or done.stdout).strip()
-        return f"herdr failed (exit {done.returncode}) {detail}".strip()
+        return f"orchi-hc failed (exit {done.returncode}) {detail}".strip()
     return None
 
 

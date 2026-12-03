@@ -33,5 +33,8 @@ test("a failed terminal read is null", async () => {
 test("a terminal's name comes from its name or the adapter's label", () => {
   assert.equal(terminalName({ name: "orch-atlas" }), "orch-atlas");
   assert.equal(terminalName({ name: null, labels: { "orchi.name": "fw-a" } }), "fw-a");
+  // A rename after the start is in the label, so it wins over the name the terminal started with.
+  assert.equal(terminalName({ name: "orch-old", labels: { "orchi.name": "orch-new" } }), "orch-new");
+  assert.equal(terminalName({ name: "orch-atlas", labels: { "orchi.name": "" } }), "orch-atlas");
   assert.equal(terminalName(undefined), "");
 });

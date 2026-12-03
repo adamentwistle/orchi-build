@@ -1,8 +1,8 @@
-"""Tests for bin/herdr-adapter, the app side of the herdr wrapper.
+"""Tests for bin/herdr-adapter, the app side of bin/orchi-hc.
 
 hc and herdr-app are replaced by stubs on PATH that read their terminals from a
 JSON file and record every call. Their replies are copied from real output, read
-on 2026-10-30. Calls go through bin/herdr, so the choice of path is exercised too.
+on 2026-10-30. Calls go through bin/orchi-hc, so the wrapper is exercised too.
 """
 import importlib.machinery
 import importlib.util
@@ -17,7 +17,7 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 BIN = HERE.parent
-WRAPPER = BIN / "herdr"
+WRAPPER = BIN / "orchi-hc"
 
 STUB_HC = r"""#!/usr/bin/env python3
 import json, os, sys
@@ -194,11 +194,11 @@ class Bed:
             path.write_text(text)
             path.chmod(0o755)
         self.path = f"{stubs}{os.pathsep}{os.environ['PATH']}"
-        self.app_bin = tmp_path / "app-bin"
-        self.app_bin.mkdir()
-        launcher = self.app_bin / "herdr"
-        launcher.write_text("#!/bin/sh\n")
-        launcher.chmod(0o755)
+        self.home = tmp_path / "home"
+        self.launcher = self.home / ".local" / "bin" / "orchi-hc"
+        self.launcher.parent.mkdir(parents=True)
+        self.launcher.write_text("#!/bin/sh\n")
+        self.launcher.chmod(0o755)
         self.write({"terminals": [term("t4")]})
 
     def write(self, state):
@@ -219,8 +219,7 @@ class Bed:
     def env(self, **extra):
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("HC_", "HERDR_", "ORCHI_"))}
-        env.update({"PATH": self.path, "HC_TERMINAL_ID": "t4",
-                    "ORCHI_APP_BIN": str(self.app_bin),
+        env.update({"PATH": self.path, "HC_TERMINAL_ID": "t4", "HOME": str(self.home),
                     "STUB_STATE": str(self.state), "STUB_CALLS": str(self.calls),
                     "STUB_REAL_CALLS": str(self.real_calls),
                     "ORCHI_SETTINGS": str(self.tmp / "settings.json"),
@@ -501,7 +500,7 @@ def test_an_unmapped_call_never_reaches_terminal_herdr(bed, args):
 @pytest.mark.parametrize("args", [[], ["--help"], ["-h"]])
 def test_help_lists_the_mapped_calls_and_asks_nobody(bed, args):
     out = bed.ok(*args).stdout
-    assert out.startswith("Usage: herdr ")
+    assert out.startswith("Usage: orchi-hc ")
     for group, verb in load(BIN / "herdr-adapter", "herdr_adapter_help").HANDLERS:
         assert re.search(rf"^  {group} .*\b{re.escape(verb)}\b", out, re.M), (group, verb)
     assert "not_mapped" in out
@@ -511,7 +510,7 @@ def test_help_lists_the_mapped_calls_and_asks_nobody(bed, args):
 
 @pytest.mark.parametrize("flag", ["--version", "-V"])
 def test_version_names_the_adapter_and_hc(bed, flag):
-    assert bed.ok(flag).stdout == "orchi herdr adapter\nhc 9.9.9\n"
+    assert bed.ok(flag).stdout == "orchi-hc, Orchi's herdr adapter\nhc 9.9.9\n"
     assert bed.seen() == [["hc", "--version"]]
     assert not bed.real_ran()
 
@@ -521,7 +520,7 @@ def test_version_without_hc_still_names_the_adapter(bed):
     empty.mkdir()
     done = subprocess.run([sys.executable, str(BIN / "herdr-adapter"), "--version"], capture_output=True, text=True,
                           timeout=30, env=bed.env(PATH=str(empty)))
-    assert (done.returncode, done.stdout) == (0, "orchi herdr adapter\n")
+    assert (done.returncode, done.stdout) == (0, "orchi-hc, Orchi's herdr adapter\n")
 
 
 def test_skill_prints_the_herdr_skill(bed):
@@ -766,7 +765,7 @@ def test_start_names_the_terminal_and_types_the_command(bed):
     assert result["agent"]["name"] == "fw-one"
     assert result["agent"]["agent_status"] == "idle"
     t = bed.terminal("t7")
-    assert t["sent"] == [f'HERDR_ENV=1 PATH={bed.app_bin}:"$PATH" claude --model sonnet --effort low']
+    assert t["sent"] == ["HERDR_ENV=1 claude --model sonnet --effort low"]
     assert t["labels"]["orchi.name"] == "fw-one"
     kinds = [c[1] for c in bed.seen() if c[1] in ("label", "send")]
     assert kinds == ["label", "send"]
@@ -777,13 +776,13 @@ def test_start_quotes_its_arguments(bed):
     bed.ok("agent", "start", "fw-one", "--kind", "claude", "--pane", "t7", "--",
            "--append", "a b; rm -rf x", "$(id)")
     assert bed.terminal("t7")["sent"] == [
-        f"""HERDR_ENV=1 PATH={bed.app_bin}:"$PATH" claude --append 'a b; rm -rf x' '$(id)'"""]
+        """HERDR_ENV=1 claude --append 'a b; rm -rf x' '$(id)'"""]
 
 
-def test_start_quotes_the_launcher_folder(bed):
+def test_start_puts_a_herdr_dev_launcher_folder_first_on_the_agents_path(bed):
     folder = bed.tmp / "a b"
     folder.mkdir()
-    launcher = folder / "herdr"
+    launcher = folder / "orchi-hc"
     launcher.write_text("#!/bin/sh\n")
     launcher.chmod(0o755)
     bed.terminals(term("t7", None, after_send=READY))
@@ -795,10 +794,9 @@ def test_start_quotes_the_launcher_folder(bed):
 def test_start_runs_the_agent_under_the_profile_the_settings_set(bed):
     bed.settings({"claude_dir": "~/.claude-alt/"})
     bed.terminals(term("t7", None, after_send=READY))
-    bed.ok("agent", "start", "fw-one", "--kind", "claude", "--pane", "t7", "--", "--model", "sonnet",
-           env={"HOME": str(bed.tmp)})
+    bed.ok("agent", "start", "fw-one", "--kind", "claude", "--pane", "t7", "--", "--model", "sonnet")
     assert bed.terminal("t7")["sent"] == [
-        f'HERDR_ENV=1 PATH={bed.app_bin}:"$PATH" CLAUDE_CONFIG_DIR={bed.tmp}/.claude-alt claude --model sonnet']
+        f"HERDR_ENV=1 CLAUDE_CONFIG_DIR={bed.home}/.claude-alt claude --model sonnet"]
 
 
 def test_start_quotes_the_profile_folder(bed):
@@ -806,21 +804,31 @@ def test_start_quotes_the_profile_folder(bed):
     bed.terminals(term("t7", None, after_send=READY))
     bed.ok("agent", "start", "fw-one", "--kind", "claude", "--pane", "t7")
     assert bed.terminal("t7")["sent"] == [
-        f"""HERDR_ENV=1 PATH={bed.app_bin}:"$PATH" CLAUDE_CONFIG_DIR='/p q/it'"'"'s' claude"""]
+        """HERDR_ENV=1 CLAUDE_CONFIG_DIR='/p q/it'"'"'s' claude"""]
 
 
 def test_start_with_no_profile_set_leaves_the_shells_own(bed):
     bed.settings({"claude_dir": "  ", "worker_limit": 3})
     bed.terminals(term("t7", None, after_send=READY))
     bed.ok("agent", "start", "fw-one", "--kind", "claude", "--pane", "t7", env={"CLAUDE_CONFIG_DIR": "/env"})
-    assert bed.terminal("t7")["sent"] == [f'HERDR_ENV=1 PATH={bed.app_bin}:"$PATH" claude']
+    assert bed.terminal("t7")["sent"] == ["HERDR_ENV=1 claude"]
 
 
 def test_start_refuses_when_the_launcher_is_missing(bed):
-    # The agent would reach real herdr from an app terminal, which is the wrong one.
-    (bed.app_bin / "herdr").unlink()
+    # The agent's skills call orchi-hc, so it would start and then fail at its first call.
+    bed.launcher.unlink()
     bed.terminals(term("t7", None, after_send=READY))
     err = bed.error("agent", "start", "fw-one", "--kind", "claude", "--pane", "t7")
+    assert err["error"]["code"] == "no_launcher"
+    assert str(bed.launcher) in err["error"]["message"]
+    assert "sent" not in bed.terminal("t7")
+
+
+def test_start_in_a_herdr_dev_window_needs_that_windows_launcher(bed):
+    folder = bed.tmp / "dev"
+    folder.mkdir()
+    bed.terminals(term("t7", None, after_send=READY))
+    err = bed.error("agent", "start", "fw-one", "--kind", "claude", "--pane", "t7", env={"ORCHI_APP_BIN": str(folder)})
     assert err["error"]["code"] == "no_launcher"
     assert "sent" not in bed.terminal("t7")
 
@@ -1304,7 +1312,7 @@ def test_switchboard_health_restarts_through_the_adapter(bed, monkeypatch, tmp_p
     assert health.restart() == (True, "t90", None)
     t = bed.terminal("t90")
     assert t["labels"]["orchi.name"] == "switchboard"
-    assert t["sent"][0].startswith("HERDR_ENV=1 PATH=")
+    assert t["sent"][0].startswith("HERDR_ENV=1 ") and "PATH=" not in t["sent"][0]
     assert t["sent"][0].endswith("claude --model opus --effort high")
     assert t["sent"][1:] == ["/rename switchboard", "/switchboard resume"]
     lock = json.loads((tmp_path / "lock").read_text())

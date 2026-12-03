@@ -28,11 +28,10 @@ plist is at ~/Library/LaunchAgents/orchi.switchboard-health.plist, `on` and `sta
 warn that it loads at login and print the command to remove it. This script
 never deletes it.
 
-The job reaches the Herdr app: ~/.local/libexec/orchi-app is first on its PATH,
-so `herdr` finds bin/herdr, and ~/.local/bin next, for hc and herdr-app. `on`
-stops with an error if the launcher in orchi-app is missing, because `herdr`
-would then be the real one, which is the wrong Herdr, and a watcher looking there
-finds no switchboard and starts one. The dry run gets the same PATH as the job.
+The job reaches the Herdr app: ~/.local/bin is first on its PATH, for orchi-hc,
+hc and herdr-app. `on` stops with an error if the orchi-hc launcher there is
+missing, because every pass would then fail. The dry run gets the same PATH as
+the job.
 When ORCHI_SETTINGS is set, the job gets it too, so it watches the same
 switchboard folder the dry run checked.
 
@@ -116,8 +115,12 @@ def find_claude():
     return None
 
 
-def app_bin():
-    return os.path.join(home(), ".local", "libexec", "orchi-app")
+def local_bin():
+    return os.path.join(home(), ".local", "bin")
+
+
+def launcher():
+    return os.path.join(local_bin(), "orchi-hc")
 
 
 def render(state_dir, claude_bin):
@@ -210,14 +213,13 @@ def cmd_on(state_dir):
     if claude_bin is None:
         print("could not find claude on PATH or under ~/.nvm/versions/node/*/bin", file=sys.stderr)
         return 1
-    if not os.access(os.path.join(app_bin(), "herdr"), os.X_OK):
-        print(f"no herdr launcher in {app_bin()}: run orchi to write it",
-              file=sys.stderr)
+    if not os.access(launcher(), os.X_OK):
+        print(f"no orchi-hc launcher at {launcher()}: run orchi to write it", file=sys.stderr)
         return 1
     os.makedirs(state_dir, exist_ok=True)
     paths = write_job(state_dir, claude_bin)
     print("Dry run, nothing sent or written:")
-    path = os.pathsep.join([app_bin(), os.path.join(home(), ".local", "bin"), os.environ.get("PATH", "")])
+    path = os.pathsep.join([local_bin(), os.environ.get("PATH", "")])
     dry = subprocess.run([PYTHON, HEALTH, "--once", "--dry-run", "--state-dir", state_dir],
                          capture_output=True, text=True, timeout=120,
                          env={**os.environ, "PATH": path})

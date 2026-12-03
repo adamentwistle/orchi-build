@@ -24,6 +24,7 @@ class Box:
         self.app = home / ".config" / "herdr-app"
         self.command = home / ".local" / "bin" / "herdr-browser"
         self.libexec = home / ".local" / "libexec"
+        self.launcher = home / ".local" / "bin" / "orchi-hc"
         self.skill = home / ".claude" / "skills" / "herdr-browser" / "SKILL.md"
 
     def tool(self, name, text):
@@ -140,9 +141,9 @@ def test_a_first_run_puts_everything_in_place(box, run):
     assert keys["global"]["ctrl-shift-j"] == "panel-buttons.swap"
     assert json.loads((box.app / "settings.json").read_text()) == json.loads(
         (paths.data_dir() / "config" / "settings.json").read_text())
-    launcher = box.libexec / "orchi-app" / "herdr"
-    assert os.access(launcher, os.X_OK)
-    assert str(paths.data_dir() / "bin" / "herdr") in launcher.read_text()
+    assert os.access(box.launcher, os.X_OK)
+    assert box.launcher.read_text() == f'#!/bin/sh\nexec "{paths.data_dir() / "bin" / "orchi-hc"}" "$@"\n'
+    assert not (box.libexec / "orchi-app").exists()
     assert os.access(box.command, os.X_OK)
     wrapper = box.command.read_text()
     assert f'AGENT_BROWSER_BIN="{box.bin / "agent-browser"}"' in wrapper
@@ -188,7 +189,7 @@ def test_everything_put_there_is_recorded_as_orchis(box, run):
     owned = {r["path"] for r in store.Store().owned()}
     for rel, _ in shipped("mods"):
         assert str(box.app / "mods" / rel) in owned
-    for path in (box.command, box.libexec / "orchi-app" / "herdr", box.skill, box.app / "keys.json",
+    for path in (box.command, box.launcher, box.skill, box.app / "keys.json",
                  box.app / "settings.json", box.app / "programs.json", box.app / "layouts" / "orchi.json",
                  box.app / "themes" / "orchi-dark.json", box.app / "sounds" / "done.mp3"):
         assert str(path) in owned, path
@@ -600,16 +601,71 @@ def test_the_launcher_follows_the_data_folder_when_it_moves(box, run, tmp_path, 
     code, report = run("doctor")
     assert code == 1 and by_step(report)["Launcher"]["status"] == "needs-fix"
     assert run()[0] == 0
-    assert str(copy / "bin" / "herdr") in (box.libexec / "orchi-app" / "herdr").read_text()
+    assert str(copy / "bin" / "orchi-hc") in box.launcher.read_text()
 
 
 def test_a_launcher_someone_else_wrote_is_backed_up_before_it_is_replaced(box, run):
-    launcher = box.libexec / "orchi-app" / "herdr"
+    launcher = box.launcher
     launcher.parent.mkdir(parents=True)
     launcher.write_text("#!/bin/sh\nexec mine\n")
     code, report = run()
     assert code == 0
     assert (Path(report["backup"]) / str(launcher).lstrip("/")).read_text() == "#!/bin/sh\nexec mine\n"
+
+
+def old_launcher(box):
+    """~/.local/libexec/orchi-app/herdr as the Launcher step wrote it before orchi-hc, recorded as Orchi's."""
+    old = box.libexec / "orchi-app" / "herdr"
+
+    class Old(engine.Step):
+        name = "Launcher"
+
+        def check(self):
+            return engine.needs_fix("old")
+
+        def fix(self, ctx):
+            ctx.folder(old.parent)
+            ctx.write(old, '#!/bin/sh\nexec "/old/data/bin/herdr" "$@"\n', mode=0o755)
+
+    engine.run([Old()], fix=True, screen=screen.Screen(open(os.devnull, "w")), store=store.Store())
+    assert store.Store().owns(old) and store.Store().owns(old.parent)
+    return old
+
+
+def test_the_old_herdr_launcher_is_named_by_doctor_then_taken_away_with_its_folder(box, run):
+    old = old_launcher(box)
+    code, report = run("doctor")
+    assert code == 1 and "no longer shipped: ~/.local/libexec/orchi-app/herdr" in by_step(report)["Launcher"]["detail"]
+    code, report = run()
+    assert code == 0, report["summary"]
+    assert not old.exists() and not old.parent.exists()
+    assert os.access(box.launcher, os.X_OK)
+    owned = {r["path"] for r in store.Store().owned()}
+    assert str(old) not in owned and str(old.parent) not in owned and str(box.launcher) in owned
+    assert run("doctor")[0] == 0
+
+
+def test_an_old_herdr_launcher_the_user_changed_stays(box, run):
+    old = old_launcher(box)
+    old.write_text("#!/bin/sh\nexec mine \"$@\"\n")
+    code, report = run()
+    assert code == 0, report["summary"]
+    assert old.read_text() == "#!/bin/sh\nexec mine \"$@\"\n"
+    assert os.access(box.launcher, os.X_OK)
+    assert run("doctor")[0] == 0
+
+
+def test_the_old_launchers_folder_stays_while_it_holds_something_else(box, run):
+    old = old_launcher(box)
+    (old.parent / "theirs").write_text("x")
+    assert run()[0] == 0
+    assert not old.exists() and (old.parent / "theirs").read_text() == "x"
+
+
+def test_a_private_window_leaves_an_old_launcher_alone(private, run):
+    old = old_launcher(private)
+    assert run()[0] == 0
+    assert old.exists() and not private.launcher.exists()
 
 
 # The engine's remove

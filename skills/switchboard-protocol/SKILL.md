@@ -13,7 +13,7 @@ into your pane. Decide what you can, and send up only what changes direction.
 
 - Your session is named `orch-<project>`, where `<project>` is the legwork
   slug. The user or the switchboard sets it with `/rename`, and it shows as your Herdr
-  title. If `herdr pane current` shows a different title, write an `UPDATE`
+  title. If `orchi-hc pane current` shows a different title, write an `UPDATE`
   saying so.
 - The switchboard file is `<repo>/.legwork/switchboard.md`. Create it if
   missing. The repo must gitignore `.legwork/`.

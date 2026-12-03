@@ -6,7 +6,7 @@ Usage: switchboard-health --once [--dry-run] [--state-dir DIR]
 Run every 5 minutes by a launch agent (launchd/, decision 9), or on Linux a
 systemd user timer (systemd/). One pass reads
 the switchboard's state file, DIR/state.md (written only by the switchboard
-session), and `herdr agent list`, then checks in this order:
+session), and `orchi-hc agent list`, then checks in this order:
 
   1. The switchboard pane: the agent whose name is "switchboard", else whose
      title is. Blocked (a prompt it cannot clear itself): banner to the user.
@@ -61,7 +61,7 @@ nothing is started and the pass logs a note saying where. Otherwise open a
 workspace in orchi_dir from Orchi's settings (~/orchi-build when unset) with
 CLAUDE_CONFIG_DIR set to claude_dir from the settings (~/.claude when unset,
 where the switchboard's files are) and DISABLE_AUTO_UPDATE=true (a launch agent has
-no current pane to split), name the pane, `herdr agent start switchboard
+no current pane to split), name the pane, `orchi-hc agent start switchboard
 --kind claude ... -- --model opus --effort high`, then send "/rename switchboard" and
 "/switchboard resume". The new pane takes the lock before Claude Code starts, and
 a lock taken meanwhile by someone else closes the pane again. At most one restart an hour. Missing again inside
@@ -89,7 +89,7 @@ is logged on the first pass that holds it, not on every pass after.
 It never writes state.md.
 
 A pane id that is not a plain id or name (not a string, empty, or starting
-with "-") never reaches herdr: it is logged as an error and that check is
+with "-") never reaches orchi-hc: it is logged as an error and that check is
 skipped. A check of one repo that fails for any reason is logged as an
 error line, its alerts carried over, and the pass goes on to the next.
 
@@ -151,20 +151,20 @@ def now():
 
 
 def valid_pane(pane):
-    """True for a pane id or agent name herdr can take as one argument, never a flag."""
+    """True for a pane id or agent name orchi-hc can take as one argument, never a flag."""
     return isinstance(pane, str) and PANE.fullmatch(pane) is not None
 
 
 def herdr(*args, timeout=HERDR_TIMEOUT):
-    """(result, None) when herdr succeeded, else (None, why)."""
+    """(result, None) when orchi-hc succeeded, else (None, why)."""
     try:
-        done = subprocess.run(["herdr"] + list(args), capture_output=True, text=True,
+        done = subprocess.run(["orchi-hc"] + list(args), capture_output=True, text=True,
                               timeout=timeout)
     except subprocess.TimeoutExpired:
-        return None, f"herdr {' '.join(args[:2])} timed out after {timeout} s"
+        return None, f"orchi-hc {' '.join(args[:2])} timed out after {timeout} s"
     except OSError as e:
-        return None, f"could not run herdr: {e}"
-    # herdr prints a result on stdout, and an error as JSON on stderr.
+        return None, f"could not run orchi-hc: {e}"
+    # orchi-hc prints a result on stdout, and an error as JSON on stderr.
     raw = done.stdout if done.stdout.strip() else done.stderr
     try:
         reply = json.loads(raw)
@@ -177,7 +177,7 @@ def herdr(*args, timeout=HERDR_TIMEOUT):
         detail = reply["error"]["code"]
     except (TypeError, KeyError):
         detail = raw.strip()[:200]
-    return None, f"herdr {' '.join(args[:2])} failed (exit {done.returncode}) {detail}".strip()
+    return None, f"orchi-hc {' '.join(args[:2])} failed (exit {done.returncode}) {detail}".strip()
 
 
 def load_lock():
@@ -406,7 +406,7 @@ def context_of(pane):
     """The last context: figure on the pane's screen as a number, or None."""
     try:
         # The whole screen, because a list of running agents can sit below the status line.
-        done = subprocess.run(["herdr", "agent", "read", pane, "--source", "visible"],
+        done = subprocess.run(["orchi-hc", "agent", "read", pane, "--source", "visible"],
                               capture_output=True, encoding="utf-8", errors="replace",
                               timeout=HERDR_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired):
@@ -424,7 +424,7 @@ def cycle(pane):
     if err:
         return err
     if before is None and context_of(pane) is None:
-        return ("herdr shows no session id or context figure for the switchboard, "
+        return ("orchi-hc shows no session id or context figure for the switchboard, "
                 "so /clear cannot be confirmed")
     _, err = herdr("agent", "prompt", pane, CYCLE_PROMPTS[0])
     if err:
@@ -470,7 +470,7 @@ def restart():
     result, err = herdr("workspace", "create", "--cwd", ORCHI_DIR, "--label", NAME,
                         "--env", f"CLAUDE_CONFIG_DIR={CLAUDE_CONFIG_DIR}",
                         # An oh-my-zsh update question at shell start eats the first
-                        # letter herdr types, so `claude` arrives as `laude`.
+                        # letter orchi-hc types, so `claude` arrives as `laude`.
                         "--env", "DISABLE_AUTO_UPDATE=true", "--no-focus")
     if err:
         return False, None, err
@@ -479,7 +479,7 @@ def restart():
     except (KeyError, TypeError):
         pane = None
     if not valid_pane(pane):
-        return False, None, f"herdr workspace create returned no usable root pane id: {pane!r}"
+        return False, None, f"orchi-hc workspace create returned no usable root pane id: {pane!r}"
     held = load_lock().take(LOCK_FILE, pane)
     if held:
         herdr("pane", "close", pane)
@@ -631,11 +631,11 @@ def run_pass(state_dir, dry):
     result, err = herdr("agent", "list")
     agents = result.get("agents") if result else None
     if err or not isinstance(agents, list):
-        err = err or "herdr agent list gave no agents"
+        err = err or "orchi-hc agent list gave no agents"
         p.record["errors"].append(err)
         p.keep()
         p.banner(p.observe("", "", "herdr-unreachable"),
-                 f"herdr is not answering, so the switchboard cannot be checked: {err}")
+                 f"orchi-hc is not answering, so the switchboard cannot be checked: {err}")
         p.finish(state_dir)
         return 0
 

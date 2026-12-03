@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendEntry, elapsed, emptyWorld, finishedRun, foundOrchestrators, folderTrust, heldRepos, holdFile, keptPlan, keptProblems, loadWorld, parseBoard, parseBrief, parseHold, planReady, projectProblems, removeHold, repoRun, sessionPhase, sessionRows, stamp, ticketSessions, trustOf, waitingStarts, writeHold } from "../../mods/orchi/sessions.js";
+import { appendEntry, elapsed, emptyWorld, finishedRun, foundOrchestrators, folderTrust, heldRepos, holdFile, keptPlan, keptProblems, loadWorld, parseBoard, parseBrief, parseHold, planReady, projectProblems, removeHold, repoRun, sessionPhase, sessionRows, stamp, terminalName, ticketSessions, trustOf, waitingStarts, writeHold } from "../../mods/orchi/sessions.js";
 import { parseEntries, openItems } from "../../mods/orchi/parse.js";
 
 const BOARD = `## plan-1 DECISION 2026-10-30 22:30
@@ -304,6 +304,14 @@ test("orchestrators are the live terminals named orch-<project>", () => {
 test("an orchestrator named by the adapter is found by its label", () => {
   const found = foundOrchestrators([{ name: null, labels: { "orchi.name": "orch-cedar" }, address: "t3d", cwd: "/r/d", state: "live", status: "working" }]);
   assert.deepEqual(found.map((o) => [o.name, o.project, o.address]), [["orch-cedar", "cedar", "t3d"]]);
+});
+
+test("a renamed orchestrator is found by its new name, not the one it started with", () => {
+  const found = foundOrchestrators([{ name: "orch-old", labels: { "orchi.name": "orch-cedar" }, address: "t3d", cwd: "/r/d", state: "live", status: "idle" }]);
+  assert.deepEqual(found.map((o) => [o.name, o.project]), [["orch-cedar", "cedar"]]);
+  assert.deepEqual(foundOrchestrators([{ name: "orch-cedar", labels: { "orchi.name": "other" }, address: "t3d", state: "live" }]), []);
+  assert.equal(terminalName({ name: "orch-cedar", labels: {} }), "orch-cedar");
+  assert.equal(terminalName({}), "");
 });
 
 test("a finished run that has stopped isn't running", () => {

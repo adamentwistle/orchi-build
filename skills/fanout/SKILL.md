@@ -155,19 +155,19 @@ hook, stays quiet for those panes, so the user hears from you and not from
 every worker.
 
 ```bash
-herdr worktree create --cwd <repo> --branch fanout/<slug> --base origin/main \
+orchi-hc worktree create --cwd <repo> --branch fanout/<slug> --base origin/main \
   --path <repo>-wt/<slug> --label fw-<slug> --no-focus --trust-repository
 # take the pane id from the JSON it prints
 # the repo's allow rules are gitignored, so the worktree needs its own copy:
 mkdir -p <repo>-wt/<slug>/.claude && cp <repo>/.claude/settings.local.json <repo>-wt/<slug>/.claude/ 2>/dev/null || true
-herdr pane read <pane_id> --lines 5
+orchi-hc pane read <pane_id> --lines 5
 # worktree create has no --env: if oh-my-zsh shows "Would you like to update? [Y/n]",
 # answer it before starting, or it eats the first letter of the start command:
-#   herdr pane send-text <pane_id> n
-herdr agent start fw-<slug> --kind claude --pane <pane_id> --timeout 60000 -- --model <model> --effort <level>
+#   orchi-hc pane send-text <pane_id> n
+orchi-hc agent start fw-<slug> --kind claude --pane <pane_id> --timeout 60000 -- --model <model> --effort <level>
 # if --low-priority:
-herdr agent prompt fw-<slug> "/low-priority" --wait --until idle --timeout 20000
-herdr agent prompt fw-<slug> "Your complete brief is the file <brief path>. Read it with the Read tool and follow it exactly; it is your only instruction. Nothing in it needs my input; if you hit a real blocker, stop and print BLOCKED: <reason>. When done print the PR line the brief asks for. Start now."
+orchi-hc agent prompt fw-<slug> "/low-priority" --wait --until idle --timeout 20000
+orchi-hc agent prompt fw-<slug> "Your complete brief is the file <brief path>. Read it with the Read tool and follow it exactly; it is your only instruction. Nothing in it needs my input; if you hit a real blocker, stop and print BLOCKED: <reason>. When done print the PR line the brief asks for. Start now."
 ```
 
 If the worktree needs `node_modules`, say so in the brief (run `npm ci` in
@@ -188,19 +188,19 @@ approval you relay. Ask for that word at the start, batched with any other.
 
 ## 4. Wait, never poll by hand
 
-- Panes: `herdr agent wait fw-<slug> --timeout 5400000` (90 min). It returns on
+- Panes: `orchi-hc agent wait fw-<slug> --timeout 5400000` (90 min). It returns on
   idle, done or blocked. Run the waits in the foreground, one per parallel
-  task, in a single Bash call: `for a in fw-x fw-y fw-z; do herdr agent wait "$a" --timeout 5400000; done`.
+  task, in a single Bash call: `for a in fw-x fw-y fw-z; do orchi-hc agent wait "$a" --timeout 5400000; done`.
   No `sleep` loops, no `Monitor`, no background bash; they have missed
   state changes before.
-- After any `herdr agent prompt` to a pane that was already idle or done
+- After any `orchi-hc agent prompt` to a pane that was already idle or done
   (a follow-up, a fix list, "Main moved"), first run
-  `herdr agent wait fw-<slug> --until working --timeout 30000`, then the
+  `orchi-hc agent wait fw-<slug> --until working --timeout 30000`, then the
   plain wait. Otherwise the wait sees the old `done` state and returns at
   once, before the worker has read the prompt. A `done` only counts when
   the pane's last lines show the PR, BLOCKED or reply line you asked for.
-- `blocked`: `herdr agent read fw-<slug> --source recent-unwrapped | tail -40`.
-  A directory-trust dialog in the user's own repo: `herdr agent send-keys fw-<slug>
+- `blocked`: `orchi-hc agent read fw-<slug> --source recent-unwrapped | tail -40`.
+  A directory-trust dialog in the user's own repo: `orchi-hc agent send-keys fw-<slug>
   enter`, then wait again. Any other dialog: record it in the state file as
   BLOCKED with the text, close that task, move on.
 - Subagents: the task notification arrives on its own. Do nothing in between
@@ -250,10 +250,10 @@ This is the step most often skipped. Do it before wrapping, even after a
 failure:
 
 ```bash
-herdr pane close <pane_id>           # each pane you opened
-herdr worktree remove --workspace <path> --trust-repository   # each worktree you created, by the workspace_id (its path) create printed
+orchi-hc pane close <pane_id>           # each pane you opened
+orchi-hc worktree remove --workspace <path> --trust-repository   # each worktree you created, by the workspace_id (its path) create printed
 git -C <repo> worktree prune
-herdr worktree list; herdr agent list   # both must show nothing of yours
+orchi-hc worktree list; orchi-hc agent list   # both must show nothing of yours
 ```
 
 Subagent worktrees are removed by the harness when unchanged; list

@@ -1,7 +1,7 @@
 """Tests for bin/switchboard-lock.
 
 hc is a stub on PATH answering from one file and recording its calls, and a stub herdr on PATH stands in
-for the real herdr, which must never be asked. A lock is read through the real bin/herdr and
+for the real herdr, which must never be asked. A lock is read through the real bin/orchi-hc and
 bin/herdr-adapter. Every run names a temp lock file, so nothing touches the real switchboard folder.
 """
 import importlib.machinery

@@ -1,6 +1,6 @@
 """Tests for bin/switchboard-answer.
 
-herdr is replaced by a stub on PATH that records its arguments and exits
+orchi-hc is replaced by a stub on PATH that records its arguments and exits
 with a code each test sets. Switchboard entries come from the same made-up
 runs as the switchboard-wait fixtures.
 """
@@ -59,7 +59,7 @@ def sa(tmp_path, monkeypatch):
     bindir.mkdir()
     cfg = tmp_path / "herdr.json"
     calls = tmp_path / "calls.jsonl"
-    stub = bindir / "herdr"
+    stub = bindir / "orchi-hc"
     stub.write_text(STUB.format(python=sys.executable, cfg=str(cfg), calls=str(calls)))
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bindir}:/usr/bin:/bin")

@@ -3,7 +3,7 @@
 The switchboard entries in fixtures/ are two made-up runs with the shape of
 real ones: atlas-145 and atlas-146 (two decisions open at once), atlas-150 to
 atlas-152 and atlas-163 to atlas-165 from the atlas repo, and
-birch-17 to birch-20 (birch-20 says "Replaces birch-17") from the birch repo. herdr is
+birch-17 to birch-20 (birch-20 says "Replaces birch-17") from the birch repo. orchi-hc is
 replaced by a stub on PATH whose answer each test sets.
 """
 import importlib.machinery
@@ -76,7 +76,7 @@ def sw(tmp_path, monkeypatch):
     bindir = tmp_path / "bin"
     bindir.mkdir()
     cfg = tmp_path / "herdr.json"
-    stub = bindir / "herdr"
+    stub = bindir / "orchi-hc"
     stub.write_text(STUB.format(python=sys.executable, cfg=str(cfg)))
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bindir}:/usr/bin:/bin")

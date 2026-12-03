@@ -149,7 +149,7 @@ Read `choices.after`.
   printf 'start %s\n' '<session>' > "$R/$(date +%s)000-$RANDOM.req"
   ```
 
-  Then wake it with `herdr agent prompt switchboard "SWITCHBOARD REQUESTS"`,
+  Then wake it with `orchi-hc agent prompt switchboard "SWITCHBOARD REQUESTS"`,
   because a switchboard with nothing to watch has ended its turn. If that
   says there is no such agent, the request stays in the folder for the next
   switchboard. Tell the user in one line that it's waiting and Open chat in Orchi

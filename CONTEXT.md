@@ -44,7 +44,9 @@
   (`orchi.paths.data_dir()`). The Herdr steps copy it into Herdr's app home.
 - **Private window**: a Herdr whose app home is not `~/.config/herdr-app`, such as one from `scripts/herdr-dev`. It
   shares `~/.local` with the real one, so Orchi leaves the launcher, the browser command and the skill alone there.
-- **System seam**: `orchi.system` (programs, downloads, platform) and `orchi.tickets.keychain` (the keychain), the only
+- **orchi-hc**: Orchi's command for the Herdr app, `bin/orchi-hc`, which maps Herdr's agent, pane, tab and worktree
+  commands onto `hc`. The skills and scripts call it, never the real `herdr`. `orchi` writes its launcher at
+  `~/.local/bin/orchi-hc`; see `docs/adr/0011-orchi-hc.md`.- **System seam**: `orchi.system` (programs, downloads, platform) and `orchi.tickets.keychain` (the keychain), the only
   doors setup uses to reach the computer. Tests replace them, and both refuse while `ORCHI_NO_SYSTEM` is set.
 - **Update**: `orchi update`, which moves the installed `orchi` to the newest release and then runs the steps with the new
   code. See `docs/adr/0007-update-and-uninstall.md`.
