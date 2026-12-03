@@ -99,5 +99,6 @@ class UsageWatch(Step):
         return "loaded"
 
 
-def steps():
-    return [UsageWatch()]
+def steps(platform="darwin"):
+    # usage-watch reads the login from the macOS keychain and runs from launchd, so Linux has no form of it yet.
+    return [] if platform == "linux" else [UsageWatch()]

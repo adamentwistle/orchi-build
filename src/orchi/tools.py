@@ -4,12 +4,15 @@ the GitHub CLI, terminal-notifier, Node, agent-browser, Claude Code, and the Her
 Each is installed the way its makers say to: Apple's own installer, Homebrew's script, `brew install`, `npm install -g`,
 or the installer script from the maker's own address. Every program and download goes through orchi.system, and a
 question is asked before anything is installed. An installer that fails is broken with the last line it printed.
+
+On Linux the system's own packages (git, the GitHub CLI, Node and notify-send) are only checked: installing them
+takes sudo, which only the user should type, so a missing one is broken with the one line that installs them all.
 """
 import os
 
 from orchi import herdr, settings, system
 from orchi import store as store_mod
-from orchi.engine import SetupError, Step, last_line, needs_fix, ok
+from orchi.engine import SetupError, Step, broken, last_line, needs_fix, ok
 
 HOMEBREW_URL = "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"
 CLAUDE_URL = "https://claude.ai/install.sh"
@@ -207,6 +210,71 @@ class HerdrCore(Official):
         return None if system.find("hc") else "not installed"
 
 
-def steps():
+# The package managers whose install line Orchi can give, in the order they are looked for, and what each calls the
+# package that holds a program setup needs.
+MANAGERS = (
+    ("pacman", "sudo pacman -S --needed"),
+    ("apt-get", "sudo apt-get install"),
+    ("dnf", "sudo dnf install"),
+)
+PACKAGES = {
+    "git": {"pacman": "git", "apt-get": "git", "dnf": "git"},
+    "gh": {"pacman": "github-cli", "apt-get": "gh", "dnf": "gh"},
+    "node": {"pacman": "nodejs", "apt-get": "nodejs", "dnf": "nodejs"},
+    "npm": {"pacman": "npm", "apt-get": "npm", "dnf": "npm"},
+    "notify-send": {"pacman": "libnotify", "apt-get": "libnotify-bin", "dnf": "libnotify"},
+}
+
+
+def install_line(programs):
+    """The command that installs the packages holding these programs, for the first package manager found, or None
+    when there is none Orchi knows."""
+    for manager, command in MANAGERS:
+        if system.find(manager):
+            names = list(dict.fromkeys(PACKAGES[p][manager] for p in programs))
+            return f"{command} {' '.join(names)}"
+    return None
+
+
+def listed(words):
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+class SystemPackages(Step):
+    """On Linux: git, the GitHub CLI, Node with npm, and notify-send, from the system's packages. Checked only, since
+    installing them takes sudo: what is missing is named with the one line that installs it."""
+    name = "System packages"
+
+    def check(self):
+        absent, wanted, problems = [], [], []
+        command = settings.read()["github"]["command"]
+        for program in ("git", "gh", "node", "npm", "notify-send"):
+            if program == "gh" and command != "gh":
+                # A wrapper the settings name is the user's own, so no package is offered for it.
+                if not (os.path.isfile(command) and os.access(command, os.X_OK) if "/" in command
+                        else system.find(command)):
+                    problems.append(f"{command} is not on PATH")
+                continue
+            found = system.find(program)
+            if not found:
+                absent.append(program)
+                wanted.append(program)
+            elif program == "node":
+                major = herdr.node_major(found)
+                if major is None:
+                    problems.append(f"could not read the version of node at {found}")
+                elif major < herdr.NODE_MAJOR:
+                    problems.append(f"node at {found} is version {major}, and Orchi needs {herdr.NODE_MAJOR} or later")
+                    wanted.append(program)
+        if wanted:
+            line = install_line(wanted)
+            how = f"run {line}" if line else "install them with your system's package manager"
+            problems.append(f"missing {listed(absent)}: {how}" if absent else how)
+        return broken("; ".join(problems)) if problems else ok()
+
+
+def steps(platform="darwin"):
+    if platform == "linux":
+        return [SystemPackages(), AgentBrowser(), ClaudeCode(), HerdrApp(), HerdrCore()]
     return [DeveloperTools(), Homebrew(), GitHubCLI(), TerminalNotifier(), Node(), AgentBrowser(), ClaudeCode(),
             HerdrApp(), HerdrCore()]
