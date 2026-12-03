@@ -1,0 +1,13 @@
+# The timer for orchi-usage-watch.service: one pass when it starts, at login or when setup starts it, then one every
+# 5 minutes after the last. Setup links it into timers.target.wants itself; [Install] is there so that
+# `systemctl --user disable` works on it too. It has no placeholders.
+[Unit]
+Description=Orchi usage-watch every 5 minutes
+
+[Timer]
+OnActiveSec=0
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

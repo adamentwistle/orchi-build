@@ -38,6 +38,7 @@ include = [
   "/keys",
   "/browser",
   "/launchd",
+  "/systemd",
 ]
 exclude = [
   "**/tests",
@@ -63,3 +64,4 @@ exclude = [
 "keys" = "orchi/data/keys"
 "browser" = "orchi/data/browser"
 "launchd" = "orchi/data/launchd"
+"systemd" = "orchi/data/systemd"

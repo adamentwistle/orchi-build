@@ -477,7 +477,7 @@ def test_cut_short_while_unloading_a_deleted_agents_job_keeps_its_record(setup_d
     mac, home, *_ = setup_done
     (home / "Library" / "LaunchAgents" / "orchi.usage-watch.plist").unlink()
 
-    def stop():
+    def stop(path):
         raise KeyboardInterrupt
 
     monkeypatch.setattr("orchi.uninstall.unload_agent", stop)

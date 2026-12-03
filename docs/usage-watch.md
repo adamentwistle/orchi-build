@@ -1,11 +1,13 @@
 # usage-watch
 
-usage-watch keeps the usage cache fresh. Every five minutes it reads Claude Code's own login from the keychain, asks
+usage-watch keeps the usage cache fresh. Every five minutes it reads Claude Code's own login from the keychain (on
+Linux, from the profile's `.credentials.json`; see "On Linux"), asks
 Anthropic's usage endpoint how full each limit is, and writes the answer to one file. Herd, the Orchi panel, the chat
 pane, usage-guard and switchboard-wait read that file. ccstatusline is optional and never a dependency.
 
-`bin/usage-watch` is the script and `launchd/orchi.usage-watch.plist.template` its launch agent. Setup (`src/orchi/usage.py`)
-loads the launch agent and is the doctor step.
+`bin/usage-watch` is the script and `launchd/orchi.usage-watch.plist.template` its launch agent, or on Linux
+`systemd/orchi-usage-watch.{service,timer}.template` its timer. Setup (`src/orchi/usage.py`) loads the launch agent or
+starts the timer, and is the doctor step.
 
 ## Decisions
 
@@ -144,7 +146,7 @@ The answer is JSON. usage-watch maps it to the cache keys the readers already us
 | Status | Meaning | Next try |
 |---|---|---|
 | `ok` | The cache was written | 5 minutes |
-| `no-login` | No keychain entry under the one name | 1 hour |
+| `no-login` | No keychain entry under the one name, or on Linux no login in `.credentials.json` | 1 hour |
 | `keychain-denied` | The read was refused | 1 hour |
 | `keychain-locked` | The keychain is locked, or the read timed out | 5 minutes, doubling to 1 hour |
 | `login-expired` | The endpoint said 401 or 403 | 15 minutes, doubling to 1 hour |
@@ -197,6 +199,27 @@ Setup (B11) makes the first keychain read happen while the user is at the screen
    `keychain-denied`: setup says so and leaves it off. Any other status: setup loads it anyway, since those clear up on
    their own.
 
+## On Linux
+
+Linux has no keychain for Claude Code. It keeps the same JSON in `.credentials.json` in the profile folder, mode 600:
+`claude_dir` from Orchi's settings, else `~/.claude`. usage-watch reads that one file, at most 1 MB, takes
+`claudeAiOauth.accessToken` and drops the rest, as it does on a Mac. A missing or unreadable file, or one with no
+login in it, is `no-login`. `keychain-denied` and `keychain-locked` never happen there.
+
+The launch agent becomes a systemd user timer. Setup writes two files from `systemd/` into `~/.config/systemd/user`
+(`$XDG_CONFIG_HOME/systemd/user` when that is set):
+
+- `orchi-usage-watch.service` runs `/usr/bin/python3 bin/usage-watch` once, with `ORCHI_SETTINGS` when setup had it,
+  standard output thrown away and standard error appended to `~/.cache/orchi/usage-watch.log`.
+- `orchi-usage-watch.timer` starts it when the timer starts, then 5 minutes after each run (`OnActiveSec=0`,
+  `OnUnitActiveSec=5min`).
+
+Setup links the timer into `timers.target.wants` itself instead of running `systemctl --user enable`, so the timer starts
+at every login and all three paths are Orchi's on record. Then it runs `systemctl --user daemon-reload` and
+`systemctl --user restart orchi-usage-watch.timer`. Setup's first read still comes first, and follows the rules above,
+except that no dialog can appear. `usage-watch --status` asks `systemctl --user is-active orchi-usage-watch.timer`;
+when it isn't active, doctor's reason is `timer not running`. `orchi uninstall` runs
+`systemctl --user stop` on the timer and the service before their files go.
 ## Doctor
 
 Doctor's step runs `usage-watch --status --json` and changes nothing. Its `broken` is the reason, or null. In order:
@@ -207,6 +230,7 @@ Doctor's step runs `usage-watch --status --json` and changes nothing. Its `broke
 | `never ran` | there is no state file |
 | `endpoint changed`, `no login`, `keychain denied` | the last pass's status |
 | `launch agent not loaded` | `launchctl print gui/<uid>/orchi.usage-watch` fails |
+| `timer not running` | on Linux, `systemctl --user is-active orchi-usage-watch.timer` fails |
 | `login expired`, `offline`, `rate limited`, `keychain locked` | `okAt` is more than an hour old, and that is the last status |
 | `no usage for over an hour` | `okAt` is more than an hour old for any other reason |
 
@@ -231,7 +255,10 @@ The build's tests never touch the real keychain or the network:
   or an exit code, and an endpoint that returns a made-up status, headers and body.
 - Every test runs with `HOME` and `ORCHI_SETTINGS` pointing at a temporary folder.
 - A guard fixture makes starting any program and opening any network connection raise for the whole file, so a test
-  that reached the keychain, `launchctl` or the endpoint would fail. Tests prove the guard trips for each of the three.
+  that reached the keychain, `launchctl`, `systemctl` or the endpoint would fail. Tests prove the guard trips for
+  each.
+- The Linux tests read a `.credentials.json` written into the temporary home, and setup's tests run against a fake
+  Linux whose `systemctl` only records what it was asked.
 - Tests cover each status, the backoff for each, a `Retry-After` given in seconds and as a date, the file modes, the
   atomic write, the lock, the one-name lookup for each `claude_dir` case, and that no output or log line contains the
   fake login.

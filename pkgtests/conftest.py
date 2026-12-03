@@ -12,7 +12,7 @@ SRC = ROOT / "src"
 # The folders that ship inside the wheel, and the names that never do.
 DATA_FOLDERS = (
     "mods", "themes", "sounds", "skills", "commands", "scripts",
-    "bin", "config", "layouts", "keys", "browser", "launchd",
+    "bin", "config", "layouts", "keys", "browser", "launchd", "systemd",
 )
 EXCLUDED_DIRS = {"tests", "__pycache__", ".pytest_cache"}
 EXCLUDED_NAMES = {".DS_Store", "gpui-kit.d.ts", "jsconfig.json"}
