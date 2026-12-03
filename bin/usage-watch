@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Keep the usage cache (~/.cache/orchi/usage.json) fresh. docs/usage-watch.md is the spec.
 
-Reads Claude Code's own login from the keychain with one named lookup, asks Anthropic's usage endpoint how full each
-limit is, and writes the answer for Herd, the Orchi panel, the chat pane, usage-guard and switchboard-wait.
+Reads Claude Code's own login, from the keychain with one named lookup on a Mac and from the profile's
+.credentials.json on Linux, asks Anthropic's usage endpoint how full each limit is, and writes the answer for Herd, the
+Orchi panel, the chat pane, usage-guard and switchboard-wait.
 
-  usage-watch                    one pass, skipped before the next try (the launch agent runs this)
+  usage-watch                    one pass, skipped before the next try (the launch agent or timer runs this)
   usage-watch --now              one pass now, unless a Retry-After still holds; prints the status
-  usage-watch --status [--json]  what the last pass found; never touches the keychain or the network
+  usage-watch --status [--json]  what the last pass found; never reads the login or touches the network
 
 The login is held in memory for one pass and goes only in the request's Authorization header. Nothing here prints,
 logs or writes it.
@@ -39,7 +40,11 @@ VERSION = "1"
 LABEL = "orchi.usage-watch"
 SECURITY = "/usr/bin/security"
 LAUNCHCTL = "/bin/launchctl"
+SYSTEMCTL = "systemctl"
+TIMER = "orchi-usage-watch.timer"
 SERVICE = "Claude Code-credentials"
+CREDENTIALS = ".credentials.json"
+MAC = sys.platform == "darwin"
 HOST = "api.anthropic.com"
 PATH = "/api/oauth/usage"
 BETA = "oauth-2025-04-20"
@@ -140,6 +145,21 @@ def read_login(read, profile, timeout):
         token = _token(value)
         return ("ok", token) if token else ("no-login", None)
     return "no-login", None
+
+
+def read_credentials(profile):
+    """Linux: ("ok", login) from the profile's .credentials.json, which Claude Code writes mode 600 where there is no
+    keychain, or ("no-login", None) when it is missing, unreadable or holds no login."""
+    path = os.path.join(profile or os.path.join(os.path.expanduser("~"), ".claude"), CREDENTIALS)
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(LARGEST_ANSWER + 1)
+    except OSError:
+        return "no-login", None
+    if len(raw) > LARGEST_ANSWER:
+        return "no-login", None
+    token = _token(raw.decode("utf-8", "replace"))
+    return ("ok", token) if token else ("no-login", None)
 
 
 # The endpoint
@@ -390,15 +410,18 @@ def run(now=None, force=False, read=None, fetch=None, profile=UNSET, block=False
         start = clock()
         before = load_state() or {}
         failures = before.get("failures", 0)
-        # launchd's timer and the pass's own time would otherwise skip a due pass, so it may run EARLY seconds before
-        # nextAt; --now ignores nextAt. Neither ever goes before a Retry-After.
+        # The launch agent's or timer's interval and the pass's own time would otherwise skip a due pass, so it may run
+        # EARLY seconds before nextAt; --now ignores nextAt. Neither ever goes before a Retry-After.
         next_at, retry_at = epoch(before.get("nextAt")), epoch(before.get("retryAt"))
         waits = [retry_at] + ([] if force or next_at is None else [next_at - EARLY])
         if any(w is not None and start < w for w in waits):
             return before
         if profile is UNSET:
             profile = orchi_settings.profile_dir()
-        status, token = read_login(read, profile, FIRST_READ_TIMEOUT if force else TIMEOUT)
+        if MAC:
+            status, token = read_login(read, profile, FIRST_READ_TIMEOUT if force else TIMEOUT)
+        else:
+            status, token = read_credentials(profile)
         code, data, retry, answer = None, None, None, None
         if token:
             answer = fetch(token, TIMEOUT)
@@ -420,7 +443,7 @@ def run(now=None, force=False, read=None, fetch=None, profile=UNSET, block=False
 
 
 def report(state, now, loaded):
-    """What doctor needs: the last state, whether the launch agent is loaded, and why it is broken, if it is."""
+    """What doctor needs: the last state, whether the launch agent or timer is loaded, and why it is broken, if it is."""
     try:
         folder_ok = private(os.lstat(cache_dir()))
     except OSError:
@@ -436,7 +459,7 @@ def report(state, now, loaded):
     elif status in BROKEN:
         why = BROKEN[status]
     elif not loaded:
-        why = "launch agent not loaded"
+        why = "launch agent not loaded" if MAC else "timer not running"
     elif ok_at is None or now - ok_at > HOUR:
         why = STALE.get(status, "no usage for over an hour")
     else:
@@ -446,9 +469,11 @@ def report(state, now, loaded):
 
 
 def agent_loaded():
+    argv = ([LAUNCHCTL, "print", f"gui/{os.getuid()}/{LABEL}"] if MAC else
+            [SYSTEMCTL, "--user", "is-active", "--quiet", TIMER])
     try:
-        r = subprocess.run([LAUNCHCTL, "print", f"gui/{os.getuid()}/{LABEL}"], stdin=subprocess.DEVNULL,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=TIMEOUT)
+        r = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         return False
     return r.returncode == 0

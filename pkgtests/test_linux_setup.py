@@ -36,7 +36,8 @@ def test_missing_packages_are_named_with_the_one_line_that_installs_them_and_not
     assert code == 1
     assert states(report)["System packages"] == "broken"
     assert detail(report, "System packages") == (
-        "missing git, gh, node, npm and notify-send: run sudo pacman -S --needed git github-cli nodejs npm libnotify")
+        "missing git, gh, node, npm, python3 and notify-send: "
+        "run sudo pacman -S --needed git github-cli nodejs npm python libnotify")
     assert "System packages" in report["summary"]
 
 

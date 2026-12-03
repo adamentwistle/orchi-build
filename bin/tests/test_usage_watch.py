@@ -60,7 +60,9 @@ def guard(monkeypatch, tmp_path):
 
 @pytest.fixture
 def uw():
-    return load()
+    mod = load()
+    mod.MAC = True  # the keychain and launchd unless a test says Linux, whatever runs the tests
+    return mod
 
 
 def home():
@@ -121,6 +123,12 @@ def test_the_guard_stops_the_real_request(uw):
 
 
 def test_the_guard_stops_the_real_launch_agent_check(uw):
+    with pytest.raises(RealWorld):
+        uw.agent_loaded()
+
+
+def test_the_guard_stops_the_real_timer_check(uw):
+    uw.MAC = False
     with pytest.raises(RealWorld):
         uw.agent_loaded()
 
@@ -942,3 +950,67 @@ def test_a_skipped_pass_reads_no_settings(uw, monkeypatch):
     put_state(nextAt="2027-01-15T09:00:00Z")
     monkeypatch.setattr(uw.orchi_settings, "profile_dir", lambda *a: (_ for _ in ()).throw(AssertionError("read")))
     assert uw.run(NOW, read=refuse_read, fetch=refuse_fetch)["status"] == "ok"
+
+
+# Linux: the login is the profile's .credentials.json, and the job a systemd user timer
+
+
+@pytest.fixture
+def on_linux(uw):
+    uw.MAC = False
+    return uw
+
+
+def credentials(folder, value=None):
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / ".credentials.json"
+    path.write_text(value if value is not None else json.dumps({"claudeAiOauth": {"accessToken": LOGIN}}))
+    path.chmod(0o600)
+    return path
+
+
+def test_linux_reads_the_login_from_the_default_profiles_credentials_file_and_never_the_keychain(on_linux):
+    credentials(home() / ".claude")
+    calls = []
+    s = on_linux.run(NOW, read=refuse_read, fetch=endpoint(calls=calls), profile=None)
+    assert s["status"] == "ok" and calls == [(LOGIN, on_linux.TIMEOUT)]
+
+
+def test_linux_reads_the_profile_the_settings_name(on_linux, tmp_path):
+    credentials(home() / ".claude", json.dumps({"claudeAiOauth": {"accessToken": "the-other-one"}}))
+    credentials(tmp_path / "work-profile")
+    calls = []
+    on_linux.run(NOW, read=refuse_read, fetch=endpoint(calls=calls), profile=str(tmp_path / "work-profile"))
+    assert calls == [(LOGIN, on_linux.TIMEOUT)]
+
+
+@pytest.mark.parametrize("value", [None, "not json", json.dumps({"claudeAiOauth": {}}),
+                                   json.dumps({"claudeAiOauth": {"accessToken": "has spaces"}}), "x" * (1 << 21)])
+def test_linux_with_no_usable_login_in_the_file_is_no_login_and_asks_nothing(on_linux, value):
+    if value is not None:
+        credentials(home() / ".claude", value)
+    s = on_linux.run(NOW, read=refuse_read, fetch=refuse_fetch, profile=None)
+    assert s["status"] == "no-login"
+
+
+def test_linux_with_an_unreadable_file_is_no_login(on_linux):
+    credentials(home() / ".claude").chmod(0)
+    if os.access(home() / ".claude" / ".credentials.json", os.R_OK):
+        pytest.skip("root reads any file")
+    assert on_linux.run(NOW, read=refuse_read, fetch=refuse_fetch, profile=None)["status"] == "no-login"
+
+
+def test_the_real_timer_check_on_linux_asks_systemctl_for_the_user_timer(on_linux, monkeypatch):
+    seen = []
+
+    def run(argv, **kw):
+        seen.append(argv)
+        return subprocess.CompletedProcess(argv, 3)
+    monkeypatch.setattr(subprocess, "run", run)
+    assert on_linux.agent_loaded() is False
+    assert seen == [["systemctl", "--user", "is-active", "--quiet", "orchi-usage-watch.timer"]]
+
+
+def test_doctor_on_linux_names_a_timer_that_is_not_running(on_linux):
+    put_state()
+    assert on_linux.report(on_linux.load_state(), NOW + 60, False)["broken"] == "timer not running"

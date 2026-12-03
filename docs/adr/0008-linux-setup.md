@@ -25,7 +25,7 @@ background job and the secrets follow in their own changes.
 - **The makers' own installers run as on a Mac**, after a yes: agent-browser through npm, Claude Code's script at
   claude.ai, and the Herdr app and core scripts at releases.herdr.dev, which install for Linux themselves.
 - **usage-watch is left out on Linux for now.** It reads Claude Code's login from the macOS keychain and runs from
-  launchd. Its Linux form is its own change.
+  launchd. Its Linux form is its own change. (ADR 9 gives it one.)
 - **The platform is passed down.** `steps.steps(platform)` gives each platform's list, from `orchi.system.platform()`
   unless one is named, so tests ask for a Linux list without pretending to be one.
 

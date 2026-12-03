@@ -29,6 +29,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HERDR_APP_HOME", str(folder / ".config" / "herdr-app"))
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     return folder
 
 

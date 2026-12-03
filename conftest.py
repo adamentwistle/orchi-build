@@ -48,7 +48,7 @@ def _words(args, shell):
     return [w for a in args for w in os.fsdecode(a).split()]
 
 
-CHANGES_A_MAC = {"launchctl", "brew", "xcode-select", "npm"}
+CHANGES_A_MAC = {"launchctl", "systemctl", "brew", "xcode-select", "npm"}
 
 
 class _NoKeychain(subprocess.Popen):

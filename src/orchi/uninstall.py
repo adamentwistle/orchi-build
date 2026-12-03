@@ -14,14 +14,26 @@ from orchi import store as store_mod
 from orchi.engine import last_line
 from orchi.tickets import keychain
 from orchi.tickets.files import tilde
-from orchi.usage import LABEL, LAUNCHCTL
+from orchi.usage import LABEL, LAUNCHCTL, SERVICE, SYSTEMCTL, TIMER
 
 TOOL = "Remove the orchi command: uv tool uninstall orchi"
 CHANGED = "you changed it"
 HOLDS = "holds other files"
-AGENT = "the usage-watch launch agent"
 # What `launchctl print` exits with when the job isn't loaded (113), or launchctl isn't there (127).
 NOT_LOADED = (113, 127)
+# What `systemctl stop` exits with when the unit isn't loaded (5), or systemctl isn't there (127).
+NOT_RUNNING = (5, 127)
+
+
+def job_name(path):
+    """What usage-watch's background job is called, from its file: a launch agent on a Mac, a timer on Linux."""
+    return "timer" if path is not None and path.name == TIMER else "launch agent"
+
+
+def is_agent(path):
+    """Whether a usage-watch record is its job's own file, the one that has to be unloaded before it goes: the launch
+    agent's plist, or the timer, but not the link that starts the timer at login, which has the same name."""
+    return path.name == f"{LABEL}.plist" or (path.name == TIMER and path.parent.name != "timers.target.wants")
 
 
 def configure(parser):
@@ -32,12 +44,12 @@ def counts(files=0, links=0, folders=0, agent=False):
     return {"files": files, "links": links, "folders": folders, "launch_agent": agent}
 
 
-def said(found):
+def said(found, job="launch agent"):
     """'3 files, 1 link and the usage-watch launch agent', or '' when there is nothing."""
     parts = [f"{n} {word}" if n == 1 else f"{n} {word}s" for n, word in
              ((found["files"], "file"), (found["links"], "link"), (found["folders"], "folder")) if n]
     if found["launch_agent"]:
-        parts.append(AGENT)
+        parts.append(f"the usage-watch {job}")
     return ", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else "".join(parts)
 
 
@@ -54,7 +66,7 @@ class Plan:
             path = Path(r["path"])
             if r.get("kind") == "folder":
                 continue
-            agent = path.name == f"{LABEL}.plist" and r.get("step") == "usage-watch"
+            agent = is_agent(path) and r.get("step") == "usage-watch"
             if not os.path.lexists(path):
                 self.gone.append(path)
                 if agent:
@@ -95,8 +107,13 @@ class Plan:
         return counts(len(self.files) - len(self.links), len(self.links), len(self.folders), bool(self.agent))
 
 
-def unload_agent():
-    """Take the launch agent out of launchd, so its file can go. None when done, else why not."""
+def unload_agent(path):
+    """Take the launch agent out of launchd, or stop the timer, so its file can go. None when done, else why not."""
+    if path.name == TIMER:
+        done = system.run([SYSTEMCTL, "--user", "stop", TIMER, SERVICE], timeout=30)
+        if done.returncode == 0 or done.returncode in NOT_RUNNING:
+            return None
+        return last_line(done.stdout) or "systemctl could not stop it"
     target = f"gui/{os.getuid()}/{LABEL}"
     found = system.run([LAUNCHCTL, "print", target], timeout=30)
     if found.returncode in NOT_LOADED:
@@ -128,10 +145,10 @@ def _take_away(store, plan, gone, kept, problems, done):
         # Changed since the question was asked: the user's now, loaded or not.
         kept.append((plan.agent, CHANGED))
     elif plan.agent:
-        why = unload_agent()
+        why = unload_agent(plan.agent)
         if why:
-            kept.append((plan.agent, f"could not unload the launch agent: {why}"))
-            problems.append("the launch agent")
+            kept.append((plan.agent, f"could not unload the {job_name(plan.agent)}: {why}"))
+            problems.append(f"the {job_name(plan.agent)}")
         else:
             todo.append((plan.agent, True))
     for path, agent in todo:
@@ -243,7 +260,7 @@ def _run(args, out, store):
         return 1 if plan.problems else 0
     if not args.yes:
         try:
-            answer = out.ask(f"Remove {said(planned)} that Orchi made?", ["Yes", "No"])
+            answer = out.ask(f"Remove {said(planned, job_name(plan.agent))} that Orchi made?", ["Yes", "No"])
         except (screen.NoTerminal, screen.NoAnswer):
             out.finish(report_of("Nothing removed. Run it at a terminal, or with --yes.", [], False))
             return 1
@@ -252,6 +269,6 @@ def _run(args, out, store):
             return 1 if plan.problems else 0
     done, kept, problems = remove(store, plan)
     problems = [*plan.problems, *problems]
-    head = "Removed " + (said(done) or "nothing") + "."
+    head = "Removed " + (said(done, job_name(plan.agent)) or "nothing") + "."
     out.finish(report_of(head, [*plan.kept, *kept, *extras(store)], not problems, done))
     return 1 if problems else 0

@@ -5,7 +5,7 @@ Each is installed the way its makers say to: Apple's own installer, Homebrew's s
 or the installer script from the maker's own address. Every program and download goes through orchi.system, and a
 question is asked before anything is installed. An installer that fails is broken with the last line it printed.
 
-On Linux the system's own packages (git, the GitHub CLI, Node and notify-send) are only checked: installing them
+On Linux the system's own packages (git, the GitHub CLI, Node, Python and notify-send) are only checked: installing them
 takes sudo, which only the user should type, so a missing one is broken with the one line that installs them all.
 """
 import os
@@ -222,6 +222,7 @@ PACKAGES = {
     "gh": {"pacman": "github-cli", "apt-get": "gh", "dnf": "gh"},
     "node": {"pacman": "nodejs", "apt-get": "nodejs", "dnf": "nodejs"},
     "npm": {"pacman": "npm", "apt-get": "npm", "dnf": "npm"},
+    "python3": {"pacman": "python", "apt-get": "python3", "dnf": "python3"},
     "notify-send": {"pacman": "libnotify", "apt-get": "libnotify-bin", "dnf": "libnotify"},
 }
 
@@ -241,14 +242,15 @@ def listed(words):
 
 
 class SystemPackages(Step):
-    """On Linux: git, the GitHub CLI, Node with npm, and notify-send, from the system's packages. Checked only, since
-    installing them takes sudo: what is missing is named with the one line that installs it."""
+    """On Linux: git, the GitHub CLI, Node with npm, Python for Orchi's scripts, and notify-send, from the system's
+    packages. Checked only, since installing them takes sudo: what is missing is named with the one line that installs
+    it."""
     name = "System packages"
 
     def check(self):
         absent, wanted, problems = [], [], []
         command = settings.read()["github"]["command"]
-        for program in ("git", "gh", "node", "npm", "notify-send"):
+        for program in ("git", "gh", "node", "npm", "python3", "notify-send"):
             if program == "gh" and command != "gh":
                 # A wrapper the settings name is the user's own, so no package is offered for it.
                 if not (os.path.isfile(command) and os.access(command, os.X_OK) if "/" in command
