@@ -197,7 +197,7 @@ def extras(store):
     if cache.is_dir():
         found.append((cache, "the usage cache"))
     if keychain.find_password(keychain.LINEAR_SERVICE):
-        found.append((keychain.LINEAR_SERVICE, "your Linear key, in the keychain"))
+        found.append((keychain.LINEAR_SERVICE, f"your Linear key, in the {keychain.store_name()}"))
     return found
 
 
@@ -224,7 +224,7 @@ def report_of(head, kept, ok, removed=None):
     lines.append(TOOL)
     return {
         "command": "uninstall", "ok": ok, "removed": removed or counts(),
-        "kept": [{"path": str(p) if isinstance(p, Path) else f"keychain: {p}", "why": why} for p, why in kept],
+        "kept": [{"path": str(p) if isinstance(p, Path) else f"{keychain.store_name()}: {p}", "why": why} for p, why in kept],
         "summary": "\n".join(lines),
     }
 

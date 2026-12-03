@@ -11,29 +11,39 @@ import os
 import shlex
 from pathlib import Path
 
-from orchi import herdr, settings, settings_write
+from orchi import herdr, settings, settings_write, system, tools
 from orchi import store as store_mod
 from orchi.engine import SetupError, Step, _why, needs_fix, ok
 from orchi.tickets import keychain
 
 STILL = "linear.json still holds your Linear API key"
-ASK = "Move your Linear API key from linear.json into the keychain?"
-ASK_SAME = "Remove your Linear API key from linear.json? It is already in the keychain."
-ASK_DIFFERENT = "Remove the Linear API key from linear.json? The keychain already holds a different one, which stays."
+# {} is keychain.store_name(): the keychain on a Mac, the keyring on Linux.
+ASK = "Move your Linear API key from linear.json into the {}?"
+ASK_SAME = "Remove your Linear API key from linear.json? It is already in the {}."
+ASK_DIFFERENT = "Remove the Linear API key from linear.json? The {} already holds a different one, which stays."
 
 
 def same(a, b):
     return hmac.compare_digest(a.encode(), b.encode())
 
 
+def keychain_ready():
+    """Raise when this computer has no way to keep the key: on Linux, without secret-tool. Asked before the key is."""
+    if keychain.linux() and not system.find(keychain.SECRET_TOOL):
+        line = tools.install_line([keychain.SECRET_TOOL])
+        how = f"run {line}" if line else "install libsecret's secret-tool with your system's package manager"
+        raise SetupError(f"keeping the Linear key needs secret-tool: {how}")
+
+
 def keep(key):
     """Put the key in the keychain and read it back. Never deletes: an add that failed because an item was already
     there looks the same, and that item is the user's."""
+    keychain_ready()
     if not keychain.store_password(keychain.LINEAR_SERVICE, key):
-        raise SetupError("the keychain did not keep the key")
+        raise SetupError(f"the {keychain.store_name()} did not keep the key")
     kept = keychain.find_password(keychain.LINEAR_SERVICE)
     if not kept or not same(kept, key):
-        raise SetupError("the keychain did not keep the key")
+        raise SetupError(f"the {keychain.store_name()} did not keep the key")
 
 
 def unsafe(key):
@@ -72,12 +82,15 @@ class LinearKey(Step):
             return "nothing to move"
         found = keychain.find_password(keychain.LINEAR_SERVICE)
         if found is None:
+            keychain_ready()
             if not keychain.SAFE.fullmatch(key):
-                raise SetupError(f"the key in linear.json has {unsafe(key)} that Orchi will not pass to the keychain, "
+                raise SetupError(f"the key in linear.json has {unsafe(key)} that Orchi will not pass to the "
+                                 f"{keychain.store_name()}, "
                                  "so it stays there")
             question = ASK
         else:
             question = ASK_SAME if same(found, key) else ASK_DIFFERENT
+        question = question.format(keychain.store_name())
         if ctx.ask(question, ["Yes", "No"]) != "Yes":
             raise SetupError(STILL)
         path = self.file()
@@ -85,7 +98,8 @@ class LinearKey(Step):
         # The backup holds the key, and it is taken before anything else changes, so a failure here changes nothing.
         copy = ctx.store.backup(target)
         # Said now, not at the end: a move that fails after this has still left the key in the backup.
-        ctx.note("The backup holds your Linear API key in plain text. Delete that folder once the keychain works.")
+        ctx.note("The backup holds your Linear API key in plain text. "
+                 f"Delete that folder once the {keychain.store_name()} works.")
         wrote = found is None
         if wrote:
             try:
@@ -95,9 +109,9 @@ class LinearKey(Step):
         self.remove(target)
         undo = f"cp -p {shlex.quote(str(copy))} {shlex.quote(str(target))}"
         if wrote:
-            undo += f" && security delete-generic-password -s {keychain.LINEAR_SERVICE}"
+            undo += f" && {keychain.forget_command(keychain.LINEAR_SERVICE)}"
         ctx.note(f"Undo: {undo}")
-        return "moved to the keychain" if wrote else "removed from linear.json"
+        return f"moved to the {keychain.store_name()}" if wrote else "removed from linear.json"
 
     def remove(self, target):
         """linear.json again, whole, without apiKey and with everything else as it was. It stays the user's file."""

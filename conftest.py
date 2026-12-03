@@ -55,7 +55,7 @@ class _NoKeychain(subprocess.Popen):
     def __init__(self, args, *rest, **kw):
         words = _words(args, kw.get("shell", False)) + ([os.fsdecode(kw["executable"])] if kw.get("executable") else [])
         for w in words:
-            if os.path.basename(w) == "security":
+            if os.path.basename(w) in ("security", "secret-tool"):
                 raise AssertionError("a test reached the real security binary: fake orchi.tickets.keychain.find_password")
             if os.path.basename(w) in CHANGES_A_MAC:
                 raise AssertionError(f"a test started {os.path.basename(w)}, which changes the Mac: fake orchi.system.run")
