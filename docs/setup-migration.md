@@ -54,7 +54,8 @@ the same layout). It is not taken on a no, or each run that is answered no would
 - **The cost**: the backup holds the plaintext key. It is the only copy that stays. The closing line says so, and
   the way to remove it is to delete the run's backup folder once the keychain works.
 - **Restore**: `cp -p <backup file> ~/.config/herdr-app/linear.json`. To undo the keychain half too:
-  `security delete-generic-password -s orchi-linear`. Both commands are in the closing line only when something was
+  `security delete-generic-password -s orchi-linear`, or on Linux `secret-tool clear service orchi-linear account orchi`
+  (ADR 10). Both commands are in the closing line only when something was
   moved.
 
 If the backup can't be taken, nothing else happens and the step is broken. A link is backed up as the file it points

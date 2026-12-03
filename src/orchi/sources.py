@@ -176,6 +176,7 @@ class Linear(Step):
         key = stored_key()
         asked = not key
         if asked:
+            migrate.keychain_ready()
             key = ctx.ask_secret("Linear API key")
         # Whatever its source: an odd character makes the request fail with a message that holds the key.
         if not keychain.SAFE.fullmatch(key):

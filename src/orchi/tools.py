@@ -224,6 +224,7 @@ PACKAGES = {
     "npm": {"pacman": "npm", "apt-get": "npm", "dnf": "npm"},
     "python3": {"pacman": "python", "apt-get": "python3", "dnf": "python3"},
     "notify-send": {"pacman": "libnotify", "apt-get": "libnotify-bin", "dnf": "libnotify"},
+    "secret-tool": {"pacman": "libsecret", "apt-get": "libsecret-tools", "dnf": "libsecret"},
 }
 
 

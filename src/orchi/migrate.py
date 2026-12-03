@@ -11,7 +11,7 @@ import os
 import shlex
 from pathlib import Path
 
-from orchi import herdr, settings, settings_write
+from orchi import herdr, settings, settings_write, system, tools
 from orchi import store as store_mod
 from orchi.engine import SetupError, Step, _why, needs_fix, ok
 from orchi.tickets import keychain
@@ -26,9 +26,18 @@ def same(a, b):
     return hmac.compare_digest(a.encode(), b.encode())
 
 
+def keychain_ready():
+    """Raise when this computer has no way to keep the key: on Linux, without secret-tool. Asked before the key is."""
+    if keychain.linux() and not system.find(keychain.SECRET_TOOL):
+        line = tools.install_line([keychain.SECRET_TOOL])
+        how = f"run {line}" if line else "install libsecret's secret-tool with your system's package manager"
+        raise SetupError(f"keeping the Linear key needs secret-tool: {how}")
+
+
 def keep(key):
     """Put the key in the keychain and read it back. Never deletes: an add that failed because an item was already
     there looks the same, and that item is the user's."""
+    keychain_ready()
     if not keychain.store_password(keychain.LINEAR_SERVICE, key):
         raise SetupError("the keychain did not keep the key")
     kept = keychain.find_password(keychain.LINEAR_SERVICE)
@@ -72,6 +81,7 @@ class LinearKey(Step):
             return "nothing to move"
         found = keychain.find_password(keychain.LINEAR_SERVICE)
         if found is None:
+            keychain_ready()
             if not keychain.SAFE.fullmatch(key):
                 raise SetupError(f"the key in linear.json has {unsafe(key)} that Orchi will not pass to the keychain, "
                                  "so it stays there")
@@ -95,7 +105,7 @@ class LinearKey(Step):
         self.remove(target)
         undo = f"cp -p {shlex.quote(str(copy))} {shlex.quote(str(target))}"
         if wrote:
-            undo += f" && security delete-generic-password -s {keychain.LINEAR_SERVICE}"
+            undo += f" && {keychain.forget_command(keychain.LINEAR_SERVICE)}"
         ctx.note(f"Undo: {undo}")
         return "moved to the keychain" if wrote else "removed from linear.json"
 
