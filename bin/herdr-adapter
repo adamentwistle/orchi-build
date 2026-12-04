@@ -509,13 +509,14 @@ def caller_space():
 
 
 def first_space():
-    """The first space on this Mac, for a caller with no terminal of its own, such
-    as the launchd watcher. Terminals here can't join another machine's space."""
+    """The first space on this computer, for a caller with no terminal of its own,
+    such as the health watcher. Terminals here can't join another machine's space.
+    With none open, a new space id, which opens that space without showing it."""
     spaces = herdr_app("ls").get("spaces")
     for space in spaces if isinstance(spaces, list) else []:
         if isinstance(space, dict) and not space.get("machine") and space.get("id"):
             return space["id"]
-    raise Failed("no_space", "there is no space on this Mac to open a tab in")
+    return f"sp{uuid.uuid4().hex}"
 
 
 def name_tab(tab, name):

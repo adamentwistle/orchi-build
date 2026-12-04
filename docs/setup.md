@@ -192,7 +192,7 @@ Any other call fails with `not_mapped`. Use `hc` for it instead.
 - `state_change_seq` is the terminal's turn count.
 - `agent_session` is missing, because `hc` doesn't report it. `switchboard-health` confirms a `/clear` by the `context:` figure on the status line reading 0.0% instead, as the switchboard does for an orchestrator.
 - `tab create` and `worktree create` open a tab in the caller's space, and fail if the caller has no space. `--focus` and `--workspace` are refused, so a new tab never moves the window.
-- `workspace create` opens a labelled tab in the first space on this Mac, from `herdr-app ls`, because the watcher that calls it has no terminal and so no space. It returns `workspace`, `tab` and `root_pane` as `herdr` does, and fails with `no_space` if the window is closed or every space is on another machine.
+- `workspace create` opens a labelled tab in the first space on this computer, from `herdr-app ls`, because the watcher that calls it has no terminal and so no space. With no space here, it opens a new one, out of sight. It returns `workspace`, `tab` and `root_pane` as `herdr` does, and fails if the window is closed.
 - A new tab comes from `hc run` with `herdr.space` and `herdr.tab` labels, never from `tab.new`, which selects the tab and takes focus even in a space that isn't shown. The shell runs under `/usr/bin/env` when `--env` is given, because `hc run` has no `--env`.
 - The `workspace_id` of `worktree create` is the worktree's path, which is what `worktree remove --workspace` takes.
 - `agent start` fails with `no_launcher` if `~/.local/bin/orchi-hc` isn't there, because the agent's skills would fail at their first call.

@@ -49,7 +49,7 @@ const hex = (length) => Array.from({ length }, () => Math.floor(Math.random() * 
 let orchiSettings = null;
 const orchi = () => (orchiSettings ??= readSettings(readTextFile, home(), appHome()));
 const platform = () => window()?.platform;
-const io = async () => ({ exec, hc, home, readTextFile, writeTextFile, terminals, spaces, now: Date.now, random: () => hex(8), discarded: () => shared(DISCARDED) ?? [], orchi: await orchi(), platform: platform() });
+const io = async () => ({ exec, hc, home, readTextFile, writeTextFile, terminals, spaces, now: Date.now, random: () => hex(8), newSpace: () => `sp${hex(32)}`, discarded: () => shared(DISCARDED) ?? [], orchi: await orchi(), platform: platform() });
 
 function stored(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback; } catch { return fallback; }

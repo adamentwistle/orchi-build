@@ -1233,3 +1233,36 @@ def test_a_bad_repo_is_named_and_not_saved(mac, home):
     step = step_named(report, "GitHub repos")
     assert step["status"] == "broken" and "not a repo is not owner/repo" in step["detail"]
     assert "repos" not in settings_file().get("github", {})
+
+
+# Orchi's folder
+
+def test_without_a_checkout_orchi_dir_is_the_files_that_came_with_orchi(mac, home):
+    code, report = go(["Orchi folder"])
+    assert code == 0 and states(report) == {"Orchi folder": "fixed"}
+    assert settings_file()["orchi_dir"] == str(paths.data_dir())
+    assert go(["Orchi folder"], fix=False)[0] == 0
+
+
+def test_a_checkout_at_orchi_build_needs_no_setting(mac, home):
+    (home / "orchi-build" / "bin").mkdir(parents=True)
+    (home / "orchi-build" / "bin" / "switchboard-lock").write_text("")
+    code, report = go(["Orchi folder"])
+    assert code == 0 and states(report) == {"Orchi folder": "ok"}
+    assert not Path(settings.path()).exists()
+
+
+def test_a_named_folder_with_orchis_scripts_stays(mac, home):
+    (home / "src" / "orchi" / "bin").mkdir(parents=True)
+    (home / "src" / "orchi" / "bin" / "switchboard-lock").write_text("")
+    mac.settings(orchi_dir="~/src/orchi")
+    assert states(go(["Orchi folder"])[1]) == {"Orchi folder": "ok"}
+    assert settings_file()["orchi_dir"] == "~/src/orchi"
+
+
+def test_a_named_folder_that_is_gone_moves_to_the_files_that_came_with_orchi(mac, home):
+    # As when a new install's Python puts the files under another folder.
+    mac.settings(orchi_dir="~/.local/share/uv/tools/orchi/lib/python3.14/site-packages/orchi/data", worker_limit=3)
+    code, report = go(["Orchi folder"])
+    assert code == 0 and states(report) == {"Orchi folder": "fixed"}
+    assert settings_file() == {"orchi_dir": str(paths.data_dir()), "worker_limit": 3}

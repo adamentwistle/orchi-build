@@ -297,7 +297,7 @@ def states(report):
     return {s["name"]: s["status"] for s in report["steps"]}
 
 
-ALL_STEPS = ["Orchi files", "Settings folder", "Settings", "Old settings", "Developer tools", "Homebrew", "GitHub CLI",
+ALL_STEPS = ["Orchi files", "Settings folder", "Settings", "Old settings", "Orchi folder", "Developer tools", "Homebrew", "GitHub CLI",
              "terminal-notifier", "Node", "agent-browser", "Claude Code", "Herdr app", "Herdr core", "Legwork tracker", "Claude profile",
              "Skills and commands", "Planning skills", "Legwork", "Folder trust",
              "Themes", "Mods", "Layout", "Keys", "Sounds", "App settings", "Launcher", "Browser pane",

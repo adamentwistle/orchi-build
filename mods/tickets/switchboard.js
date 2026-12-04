@@ -51,11 +51,12 @@ async function holderNow(io) {
 export async function ensureSwitchboard(io, choice) {
   const holder = await holderNow(io);
   if (holder.where) return { ...holder, started: false };
-  const folder = orchiDir(io.orchi, io.home());
+  const folder = orchiDir(io.orchi, io.home()), space = localSpace(io.spaces(), folder);
   try {
+    // With no space open yet, as on a new install, a new space id opens one.
     const terminal = await startClaude(io, {
-      ...claudeChoice(choice), task: "/switchboard resume", tab: "Switchboard", folder, space: localSpace(io.spaces(), folder),
-      name: "switchboard", labels: ["orchi.switchboard=1"], pinProfile: true,
+      ...claudeChoice(choice), task: "/switchboard resume", tab: "Switchboard", folder, space: space ?? io.newSpace(),
+      spaceName: space ? null : "Switchboard", name: "switchboard", labels: ["orchi.switchboard=1"], pinProfile: true,
     });
     return { where: "app", terminal, started: true };
   } catch (e) {
