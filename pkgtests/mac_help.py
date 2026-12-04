@@ -211,6 +211,8 @@ class Mac:
                 self.executable(self.brew_bin / argv[2])
             return done()
         if name == "npm":
+            if argv[1:] == ["prefix", "-g"]:
+                return done(0, getattr(self, "npm_prefix", "") + "\n")
             if "agent-browser" in self.install_fails:
                 return done(1, "npm failed")
             self.executable(self.brew_bin / "agent-browser")

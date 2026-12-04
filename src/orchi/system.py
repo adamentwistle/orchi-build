@@ -14,6 +14,8 @@ import urllib.request
 from collections import namedtuple
 from urllib.parse import urlsplit
 
+from orchi import __version__
+
 # Set, it makes run() and fetch() refuse. The test suite sets it for itself and every child process it starts, so a test
 # that runs the real command in a child can't start a real installer, read the keychain or load a launch agent.
 SWITCH_OFF = "ORCHI_NO_SYSTEM"
@@ -22,6 +24,9 @@ SWITCH_OFF = "ORCHI_NO_SYSTEM"
 EXTRA_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin")
 
 Result = namedtuple("Result", "returncode stdout")
+
+# Python's own User-Agent gets HTTP 403 from the hosts of the Claude Code and Herdr installers.
+USER_AGENT = f"orchi/{__version__}"
 
 
 class Refused(Exception):
@@ -57,7 +62,8 @@ def fetch(url, timeout=60):
     _guard(f"downloading {url}")
     if not url.startswith("https://"):
         raise ValueError(f"{url} is not an https address")
-    with urllib.request.build_opener(HttpsOnly).open(url, timeout=timeout) as page:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.build_opener(HttpsOnly).open(request, timeout=timeout) as page:
         return page.read().decode("utf-8")
 
 
@@ -92,7 +98,8 @@ def get(url, token=None, timeout=60):
     goes in an Authorization header to the host asked, and no further: a redirect to another host leaves it behind."""
     _guard(f"downloading {url}")
     _check_address(url)
-    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"} if token else {})
+    headers = {"User-Agent": USER_AGENT, **({"Authorization": f"Bearer {token}"} if token else {})}
+    request = urllib.request.Request(url, headers=headers)
     # Only https goes through a proxy named in the environment. A server on this computer is asked directly, whatever
     # the case of its scheme and wherever a redirect came from, or the proxy would be sent the token.
     proxies = {scheme: found for scheme, found in urllib.request.getproxies().items() if scheme == "https"}

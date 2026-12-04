@@ -167,7 +167,8 @@ class AgentBrowser(Tool):
 
     def install(self, ctx):
         if not system.find("agent-browser"):
-            succeeded(ctx.run([system.find("npm"), "install", "-g", "agent-browser"], timeout=LONG), "npm")
+            npm = system.find("npm")
+            succeeded(ctx.run([npm, "install", "-g", "agent-browser", *self.user_prefix(ctx, npm)], timeout=LONG), "npm")
         found = system.find("agent-browser")
         if not found:
             raise SetupError("npm did not put agent-browser on PATH")
@@ -175,6 +176,22 @@ class AgentBrowser(Tool):
         succeeded(ctx.run([found, "install"], timeout=LONG), "agent-browser install")
         ctx.folder(self.marker().parent)
         ctx.write(self.marker(), "")
+
+    @staticmethod
+    def user_prefix(ctx, npm):
+        """On Linux, Node from the system's packages keeps global packages where only root can write, and setup never
+        runs sudo, so agent-browser then goes under ~/.local, with its command in ~/.local/bin."""
+        if system.platform() != "linux":
+            return []
+        done = ctx.run([npm, "prefix", "-g"], timeout=60)
+        lines = done.stdout.strip().splitlines() if done.returncode == 0 else []
+        prefix = lines[-1].strip() if lines else ""
+        if prefix:
+            modules = os.path.join(prefix, "lib", "node_modules")
+            target = next((p for p in (modules, os.path.dirname(modules), prefix) if os.path.isdir(p)), None)
+            if target and os.access(target, os.W_OK):
+                return []
+        return ["--prefix", os.path.expanduser("~/.local")]
 
 
 class Official(Tool):

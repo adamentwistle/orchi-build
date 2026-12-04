@@ -590,10 +590,45 @@ def test_herdr_is_not_reloaded_when_nothing_changed_or_it_is_not_running(mac, ho
 
 def test_a_content_change_with_no_window_open_needs_no_reload(mac, home):
     mac.everything()
+    mac.herdr_running = True
     mac.settings(sources=["legwork"], claude_dir="~/.claude")
+    run_orchi()
+    mac.herdr_running = False
+    from orchi import herdr
+    (herdr.app_home() / "themes" / "orchi-dark.json").unlink()
+    code, report, _ = run_orchi()
+    assert code == 0 and states(report)["Themes"] == "fixed" and states(report)["Herdr reload"] == "ok"
+    assert not (herdr.app_home() / "shared.json").exists()
+
+
+def test_a_fresh_install_with_no_window_open_chooses_orchis_layout_for_when_herdr_opens(mac, home):
+    """Setup from a plain terminal, before Herdr is open: the app starts on the layout in its shared.json, which would
+    be its own, with none of Orchi's panels."""
+    from orchi import herdr
+    mac.everything()
+    mac.settings(sources=["legwork"], claude_dir="~/.claude")
+    shared = herdr.app_home() / "shared.json"
+    shared.parent.mkdir(parents=True, exist_ok=True)
+    shared.write_text(json.dumps({"layout": "main", "frame.welcomed": "finished"}))
+    code, report, _ = run_orchi()
+    assert code == 0 and states(report)["Herdr reload"] == "fixed"
+    assert json.loads(shared.read_text()) == {"layout": "orchi", "frame.welcomed": "finished"}
+    assert not mac.program("herdr-app", "do")
     code, report, _ = run_orchi()
     assert code == 0 and states(report)["Herdr reload"] == "ok"
 
+
+def test_a_shared_json_that_cannot_be_read_is_left_alone(mac, home):
+    from orchi import herdr
+    mac.everything()
+    mac.settings(sources=["legwork"], claude_dir="~/.claude")
+    shared = herdr.app_home() / "shared.json"
+    shared.parent.mkdir(parents=True, exist_ok=True)
+    shared.write_text("[not an object")
+    code, report, _ = run_orchi()
+    assert states(report)["Herdr reload"] == "broken"
+    assert "shared.json" in detail(report, "Herdr reload")
+    assert shared.read_text() == "[not an object"
 
 def test_a_fresh_window_on_herdrs_own_layout_ends_showing_orchis(mac, home):
     """A new install lands on Herdr's shipped layout, which has none of Orchi's panels, so setup shows Orchi's."""

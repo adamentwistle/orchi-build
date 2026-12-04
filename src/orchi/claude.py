@@ -148,6 +148,10 @@ class Plugin(Tool):
     def needs(self):
         if not system.find("claude"):
             raise SetupError("needs Claude Code")
+        # Claude Code clones a plugin's marketplace with git, and without it says the plugin is not in the marketplace.
+        # On a Mac, the developer tools step before this one brings git.
+        if system.platform() == "linux" and not system.find("git"):
+            raise SetupError("needs git")
 
     def touches(self):
         """The profile files the plugin commands change, backed up before they run."""

@@ -508,7 +508,8 @@ def skill_folders():
 class Reload(Step):
     """Herdr shows what the content steps changed. The app reads its files by itself, but a layout is read again only
     when it is chosen again, so the step chooses the one on screen, then reports the app's errors once. On a new
-    install the one on screen is Herdr's own, with none of Orchi's panels, so it chooses Orchi's instead."""
+    install the one on screen is Herdr's own, with none of Orchi's panels, so it chooses Orchi's instead. With no
+    window open, a new install puts Orchi's in shared.json, the layout the app opens on."""
     name = "Herdr reload"
 
     def __init__(self, watched):
@@ -536,10 +537,14 @@ class Reload(Step):
         except OSError:
             return ""
 
+    def fresh(self):
+        """Whether Orchi's layout is still to be shown for the first time: written this run, or noted by a run before."""
+        return any(getattr(step, "fresh", False) for step in self.watched) or self.noted() == LAYOUT
+
     def check(self):
         found = self.status()
         if found is None:
-            return ok()
+            return needs_fix("Orchi's layout is not chosen") if not self.reloaded and self.fresh() else ok()
         if not self.reloaded and (os.path.lexists(self.pending()) or any(step.changed for step in self.watched)):
             return needs_fix("content changed")
         errors = [str(e) for e in found.get("errors") or []]
@@ -549,11 +554,20 @@ class Reload(Step):
         return ok()
 
     def fix(self, ctx):
-        found = self.status() or {}
+        found = self.status()
         # The note keeps a new install's layout too, so a retry after a failed switch still shows Orchi's.
-        fresh = any(getattr(step, "fresh", False) for step in self.watched) or self.noted() == LAYOUT
+        fresh = self.fresh()
         ctx.folder(self.pending().parent)
         ctx.write(self.pending(), LAYOUT if fresh else "")
+        if found is None:
+            path = app_home() / "shared.json"
+            shared = read_object(path, "shared.json")
+            shared["layout"] = LAYOUT
+            ctx.folder(path.parent)
+            ctx.write(path, json.dumps(shared, ensure_ascii=False))
+            self.reloaded = True
+            ctx.remove(self.pending())
+            return "Orchi's layout chosen for when Herdr opens"
         shown = LAYOUT if fresh else found.get("layout")
         if isinstance(shown, str):
             done = ctx.run([system.find("herdr-app"), "do", "layout.switch", json.dumps({"name": shown})], timeout=30)
