@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFile, execFileSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { NOTICE_MS, actionAnswer, finishRun, answerArgv, answerProblem, answerText, copyText, decisionButton, discussLine, noticeExpired, pasteable, pasteInto, pauseControl, sendAnswer, settlePending } from "../../mods/orchi/actions.js";
 
 const PATH = "PATH=/h/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
@@ -72,15 +76,15 @@ test("a control character or newline disables Put in terminal", () => {
 test("copy pipes through a fixed script, with the text as an argument", async () => {
   const calls = [];
   const text = `$(rm -rf ~) "quoted"`;
-  await copyText(async (c, a) => { calls.push([c, ...a]); return { code: 0 }; }, text);
+  await copyText(async (c, a) => { calls.push([c, ...a]); return { code: 0 }; }, text, "macos");
   assert.deepEqual(calls[0], ["sh", "-c", 'printf %s "$1" | pbcopy', "sh", text]);
-  await assert.rejects(copyText(async () => ({ code: 1 }), "x"));
+  await assert.rejects(copyText(async () => ({ code: 1, stderr: "" }), "x", "macos"), /^Error: Could not copy that$/);
 });
 
 test("Put in terminal copies, focuses and pastes, and never presses Enter", async () => {
   const log = [];
   const pasted = await pasteInto({
-    exec: async (c, a) => { log.push([c, ...a]); return { code: 0 }; }, run: (name, args) => log.push(["run", name, args]), focused: () => ({ terminal: "t3" }),
+    exec: async (c, a) => { log.push([c, ...a]); return { code: 0 }; }, run: (name, args) => log.push(["run", name, args]), focused: () => ({ terminal: "t3" }), platform: "macos",
   }, "t3", "! gh pr merge 65");
   assert.equal(pasted, true);
   assert.deepEqual(log.map((l) => l[0] === "run" ? l[1] : l[0]), ["sh", "pane.focus", "terminal.paste"]);
@@ -182,4 +186,77 @@ test("a press's note or error has NOTICE_MS in the header, then clears", () => {
   assert.equal(noticeExpired(at, at + NOTICE_MS - 1), false);
   assert.equal(noticeExpired(at, at + NOTICE_MS), true);
   assert.ok(NOTICE_MS >= 10000 && NOTICE_MS <= 60000);
+});
+
+// ---- copying on Linux, with the real sh and stand-in clipboard tools ----
+
+// Only the stand-ins are on PATH, so the real clipboard is never touched. Each records what it was given.
+const cat = process.platform === "win32" ? "" : execFileSync("/bin/sh", ["-c", "command -v cat"], { encoding: "utf8" }).trim();
+function clipboardWorld(tools) {
+  const dir = mkdtempSync(join(tmpdir(), "copy-"));
+  for (const name of tools) {
+    writeFileSync(join(dir, name), `#!/bin/sh\necho "$*" > "${dir}/${name}.args"\n"${cat}" > "${dir}/${name}.in"\n`);
+    chmodSync(join(dir, name), 0o755);
+  }
+  const read = (name) => { try { return readFileSync(join(dir, name), "utf8"); } catch { return null; } };
+  return { dir, read };
+}
+
+async function copyFor(world, display, text = `it's $(rm) "x"`) {
+  let script;
+  await copyText(async (c, a) => { script = a; return { code: 0 }; }, text, "linux");
+  return new Promise((resolve) => execFile("/bin/sh", script, { env: { PATH: world.dir, ...display } },
+    (error, stdout, stderr) => resolve({ code: error ? error.code ?? 1 : 0, stdout, stderr })));
+}
+
+test("on a Mac copy pipes to pbcopy", async () => {
+  const calls = [];
+  await copyText(async (c, a) => { calls.push([c, ...a]); return { code: 0 }; }, "x", "macos");
+  assert.deepEqual(calls[0], ["sh", "-c", 'printf %s "$1" | pbcopy', "sh", "x"]);
+});
+
+test("off a Mac the text still goes in as an argument, never script text", async () => {
+  const calls = [];
+  const text = `$(rm -rf ~) "quoted"`;
+  await copyText(async (c, a) => { calls.push([c, ...a]); return { code: 0 }; }, text, "linux");
+  assert.deepEqual([calls[0][0], calls[0][1], calls[0][3], calls[0][4]], ["sh", "-c", "sh", text]);
+  assert.ok(!calls[0][2].includes(text));
+});
+
+test("on Wayland copy uses wl-copy", { skip: process.platform === "win32" }, async () => {
+  const w = clipboardWorld(["wl-copy", "xclip"]);
+  const r = await copyFor(w, { WAYLAND_DISPLAY: "wayland-test", DISPLAY: ":99" });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(w.read("wl-copy.in"), `it's $(rm) "x"`);
+  assert.equal(w.read("xclip.in"), null);
+});
+
+test("on X11, or Wayland with no wl-copy, copy uses xclip's clipboard", { skip: process.platform === "win32" }, async () => {
+  for (const display of [{ DISPLAY: ":99" }, { WAYLAND_DISPLAY: "wayland-test", DISPLAY: ":99" }]) {
+    const w = clipboardWorld(["xclip"]);
+    const r = await copyFor(w, display);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(w.read("xclip.args").trim(), "-selection clipboard");
+    assert.equal(w.read("xclip.in"), `it's $(rm) "x"`);
+  }
+});
+
+test("a missing clipboard tool is named, with what to install", { skip: process.platform === "win32" }, async () => {
+  const say = async (display) => {
+    const w = clipboardWorld([]);
+    let script;
+    await copyText(async (c, a) => { script = a; return { code: 0 }; }, "x", "linux");
+    const r = await new Promise((resolve) => execFile("/bin/sh", script, { env: { PATH: w.dir, ...display } },
+      (error, stdout, stderr) => resolve({ code: error ? error.code ?? 1 : 0, stdout, stderr })));
+    return copyText(async () => r, "x", "linux").then(() => "copied", (e) => e.message);
+  };
+  assert.equal(await say({ WAYLAND_DISPLAY: "wayland-test" }), "Copying needs wl-copy: install wl-clipboard");
+  assert.equal(await say({ DISPLAY: ":99" }), "Copying needs xclip: install xclip");
+  assert.equal(await say({}), "Could not copy that: there is no display");
+});
+
+test("Put in terminal copies with the platform's tool", async () => {
+  const log = [];
+  await pasteInto({ exec: async (c, a) => { log.push([c, ...a]); return { code: 0 }; }, run: () => {}, focused: () => ({ terminal: "t3" }), platform: "linux" }, "t3", "ls");
+  assert.ok(log[0][2].includes("wl-copy"));
 });

@@ -4,7 +4,7 @@ A window for running many Claude Code agents at once. The sidebar lists every sp
 
 ![Orchi](preview.png)
 
-To use it, run the installer. The layout and mods alone can't run the orchestration behind the panels (see Watch out). It needs a Mac, a Claude account and [legwork](https://github.com/adamentwistle/legwork), the tracker it works from, which the installer adds. GitHub issues, Linear and Markdown task files are optional ticket sources, chosen during setup.
+To use it, run the installer. The layout and mods alone can't run the orchestration behind the panels (see Watch out). It needs a Mac or Linux, a Claude account and [legwork](https://github.com/adamentwistle/legwork), the tracker it works from, which the installer adds. GitHub issues, Linear and Markdown task files are optional ticket sources, chosen during setup.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/adamentwistle/orchi-build/main/install.sh | sh
@@ -30,7 +30,7 @@ The Orchi panel has three cards. Decisions shows one question at a time with its
 - **Idle** is `#a1a3a9`, with an open ring.
 - Chevrons fold a space or a status, and folds survive a restart. A press on a row focuses that agent. Spaces drag to reorder.
 - A tab bar button opens its panel, and a second press closes it. The Herd panel's arrows take it full width. Opening another panel brings the terminals back.
-- `ctrl-shift-j` swaps terminal and chat. `ctrl-shift-y` opens Tickets. `cmd-shift-u` jumps to the agent that has waited longest.
+- `ctrl-shift-j` swaps terminal and chat. `ctrl-shift-y` opens Tickets. `cmd-shift-u` (`ctrl-shift-u` on Linux) jumps to the agent that has waited longest.
 - Go on Tickets starts a planner. Start on a plan starts an orchestrator, one per repo, which hands tasks to workers in panes. A switchboard session watches them and brings decisions to the Orchi panel.
 
 ## Built from
@@ -39,14 +39,14 @@ The Orchi panel has three cards. Decisions shows one question at a time with its
 - Orchi's mods: `orchi-chrome`, `space-agents`, `panel-buttons`, `pane-header`, `tickets`, `orchi`, `herd`, `claude-chat`, `orch-pane`, `plan-view`, `linear-agent`.
 - Shipped mods: `tabs`, `files`, `changes`, `workspace-status`. It also uses icons from `workspace-chrome` and `pane`.
 - `herdr` functions: `exec`, `hc`, `run`, `layout`, `panes`, `terminals`, `agents`, `spaces`, `shared`, `setShared`, `playSound`, `openOverlay`, `nextCommand`. Commands: `layout.show`, `layout.hide`, `layout.select`, `layout.resize`, `pane.split`, `pane.zoom`, `pane.focus`, `agent.focus`, `mod.open`.
-- Programs: `orchi`, `hc`, `python3`, `claude`, `zsh`, `sh`, `osascript`, `git`, and the switchboard scripts in `bin/`.
+- Programs: `orchi`, `hc`, `python3`, `claude`, `bash` or `zsh`, `sh`, `git`, and the switchboard scripts in `bin/`. On a Mac `osascript`, `pbcopy` and `open`; on Linux `wl-copy` and `wl-paste` (or `xclip` on X11) and `xdg-open`.
 - Art: Orchi's mark in `mods/orchi-chrome/logo.svg`, and small SVG icons in each mod folder. Sounds and themes are in `sounds/` and `themes/`.
 
 ## Watch out
 
 - **The gallery copy isn't enough.** Adding this layout copies `layouts/orchi.json` and the mods. It leaves out the `orchi` command, `bin/`, the skills, `keys/`, `sounds/`, `themes/` and legwork. Tickets and Orchi then have nothing to read. Run the installer, which adds all of it and asks first.
-- **Mac only.** `main` uses `osascript`, `zsh`, `open` and launch agents. Nothing else has been tried on this branch.
-- **What it does on your machine.** These mods run programs through `exec` and `hc`, read Claude Code transcripts, type into agent sessions, and reach the network through the ticket sources you choose. The installer adds launch agents for the usage and switchboard health checks.
+- **A Mac or Linux.** On Linux the mods need wl-clipboard, or xclip on X11, and xdg-open. Windows hasn't been tried.
+- **What it does on your machine.** These mods run programs through `exec` and `hc`, read Claude Code transcripts, type into agent sessions, and reach the network through the ticket sources you choose. The installer adds launch agents (systemd user timers on Linux) for the usage and switchboard health checks.
 - Its Herdr pieces expect `hc` and terminals reporting agent status. A session outside Herdr won't show.
 - Shipped layouts refuse edits. Clone `main` first if you build this by hand.
 - A panel missing from `shared("workspace.panels")` is closed by the tab bar on a space switch. `panel-buttons` adds its own at start.

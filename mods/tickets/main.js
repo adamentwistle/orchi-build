@@ -4,7 +4,7 @@
 // host's short deadline is thrown away. See docs/adr/0006-tickets-panel.md.
 import { View } from "gpui-kit";
 import { v_flex, InputState, TextareaState } from "gpui-base";
-import { exec, hc, terminals, spaces, theme, home, appHome, readTextFile, writeTextFile, nextCommand, shared, setShared, run, watchFolder } from "herdr";
+import { exec, hc, terminals, spaces, theme, home, appHome, readTextFile, writeTextFile, nextCommand, shared, setShared, run, watchFolder, window } from "herdr";
 import { Latest, limitFor, listArgv, showArgv, statesArgv, moveArgv, moveFailure, parseList, parseShow, parseStates, failure, withTimeout } from "./data.js";
 import { actionsFor, changedSince, filterTickets, keepFailed, projectGroups, withState } from "./tickets.js";
 import { TRACKER, parseProjects, projectOf, projectFolder, githubRepo, remotesToRead } from "./legwork.js";
@@ -48,7 +48,8 @@ const hex = (length) => Array.from({ length }, () => Math.floor(Math.random() * 
 // Orchi's settings: read at the start, and again on each refresh, so an edit to them counts within a minute.
 let orchiSettings = null;
 const orchi = () => (orchiSettings ??= readSettings(readTextFile, home(), appHome()));
-const io = async () => ({ exec, hc, home, readTextFile, writeTextFile, terminals, spaces, now: Date.now, random: () => hex(8), discarded: () => shared(DISCARDED) ?? [], orchi: await orchi() });
+const platform = () => window()?.platform;
+const io = async () => ({ exec, hc, home, readTextFile, writeTextFile, terminals, spaces, now: Date.now, random: () => hex(8), discarded: () => shared(DISCARDED) ?? [], orchi: await orchi(), platform: platform() });
 
 function stored(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback; } catch { return fallback; }
@@ -292,7 +293,7 @@ export default class Tickets extends View {
       try {
         if (hold) await writeHold(await io(), hold, [start.folder]);
         const space = spaces().find((s) => !s.machine && s.folder === start.folder);
-        await startClaude({ exec, hc, home, orchi: await orchi() }, {
+        await startClaude({ exec, hc, home, orchi: await orchi(), platform: platform() }, {
           model: null, effort: null, task: start.task, tab: start.tab, folder: start.folder, space: space?.id ?? `sp${hex(32)}`,
           spaceName: space ? null : start.tab, focus: true,
         });
@@ -394,7 +395,7 @@ export default class Tickets extends View {
     try {
       await ensureSwitchboard(await io(), choices.switchboard);
       const place = plannerPlace(plan.repos, this.legworkDir, spaces(), () => `sp${hex(32)}`);
-      await startClaude({ exec, hc, home, orchi: await orchi() }, { model: plan.model, effort: plan.effort, task: plan.task, tab: plan.tab, labels: plan.labels, ...place });
+      await startClaude({ exec, hc, home, orchi: await orchi(), platform: platform() }, { model: plan.model, effort: plan.effort, task: plan.task, tab: plan.tab, labels: plan.labels, ...place });
     } catch (e) {
       await removeHold(await io(), session);
       throw e;

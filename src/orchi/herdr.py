@@ -339,13 +339,29 @@ def layout_mods(data):
     return found
 
 
+def platform_keys(keys, platform):
+    """Orchi's keys files are written for a Mac. Elsewhere `cmd` is the Super key, which the desktop keeps for itself,
+    so a `cmd` chord becomes the same chord with `ctrl`, as Herdr's own Cmd keys are Ctrl+Shift keys there."""
+    if platform == "darwin":
+        return keys
+    def chord(key):
+        *modifiers, last = key.split("-")
+        return "-".join(["ctrl" if m == "cmd" else m for m in modifiers] + [last])
+
+    return {scope: {chord(key): action for key, action in entries.items()} for scope, entries in keys.items()}
+
+
 class Keys(Files):
     """The key bindings Orchi names are in Herdr's keys.json, and the rest of the file is left as it is."""
     name = "Keys"
 
+    def __init__(self, platform=None):
+        self.platform = platform
+
     def wanted(self):
         path = app_home() / "keys.json"
-        extras = [json.loads(source.read_text()) for _, source in shipped("keys")]
+        where = self.platform or system.platform()
+        extras = [platform_keys(json.loads(source.read_text()), where) for _, source in shipped("keys")]
 
         def combine(keys):
             for extra in extras:
@@ -549,5 +565,6 @@ class Reload(Step):
         return "reloaded"
 
 
-def steps():
-    return [Themes(), Mods(), Layout(), Keys(), Sounds(), AppSettings(), Launcher(), BrowserPane()]
+def steps(platform=None):
+    """The content steps. Only the keys differ between a Mac and Linux; the platform is this computer's unless named."""
+    return [Themes(), Mods(), Layout(), Keys(platform), Sounds(), AppSettings(), Launcher(), BrowserPane()]

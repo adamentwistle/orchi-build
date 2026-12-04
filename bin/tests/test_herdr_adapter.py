@@ -982,6 +982,13 @@ def test_tab_create_with_no_environment_runs_the_shell_alone(bed):
     assert bed.terminal("t90")["argv"] == ["/bin/fish"]
 
 
+def test_with_no_login_shell_a_tab_runs_zsh_on_a_mac_and_bash_elsewhere():
+    adapter = load(BIN / "herdr-adapter", "herdr_adapter_shell")
+    assert adapter.login_shell({}, "darwin") == "/bin/zsh"
+    assert adapter.login_shell({"SHELL": ""}, "linux").endswith(("/bash", "/bin/sh"))
+    assert adapter.login_shell({"SHELL": "/usr/bin/fish"}, "linux") == "/usr/bin/fish"
+
+
 def test_tab_create_with_no_label_keeps_the_tab_number(bed):
     assert bed.run("tab", "create", "--cwd", "/x").returncode == 0
     assert "tab_names" not in bed.read()

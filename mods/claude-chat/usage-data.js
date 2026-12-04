@@ -98,8 +98,8 @@ export function parseUsageText(text) {
 export const topOf = (range, title) => range?.tops.find((t) => t.title === title) ?? { title, items: [], more: 0 };
 
 // The headless read for the What's using it tab. `trusted` is whether the folder is trusted (see folderTrusted). Throws when claude didn't run, or its text had no ranges.
-export async function loadDetail(exec, folder, trusted) {
-  const stdout = await runHeadless(exec, folder, "/usage", trusted);
+export async function loadDetail(exec, folder, trusted, platform) {
+  const stdout = await runHeadless(exec, folder, "/usage", trusted, platform);
   const text = usageText(stdout);
   const parsed = parseUsageText(text);
   if (!parsed.ranges.length) throw new Error("no usage ranges in the text");
@@ -109,9 +109,9 @@ export async function loadDetail(exec, folder, trusted) {
 // One headless read per folder at a time. Opening the panel and Refresh can come while one runs, and each would start another
 // `claude -p`. A later press runs a new read, because Refresh is meant to.
 const reading = new Map();
-export function sharedDetail(exec, folder, trusted) {
+export function sharedDetail(exec, folder, trusted, platform) {
   if (reading.has(folder)) return reading.get(folder);
-  const read = loadDetail(exec, folder, trusted).finally(() => reading.delete(folder));
+  const read = loadDetail(exec, folder, trusted, platform).finally(() => reading.delete(folder));
   reading.set(folder, read);
   return read;
 }

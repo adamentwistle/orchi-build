@@ -35,7 +35,7 @@ test("the planner skill and the docs name the buttons and labels the panels show
 });
 
 test("a discuss line Orchi could only copy says it wasn't sent", () => {
-  assert.match(read("mods/orchi/main.js"), /await copyText\(exec, line\);\n\s*this\.note = "Copied, not sent";/);
+  assert.match(read("mods/orchi/main.js"), /await copyText\(exec, line, platform\(\)\);\n\s*this\.note = "Copied, not sent";/);
 });
 
 test("a project card counts its ticked tickets, so a closed card still shows them", () => {

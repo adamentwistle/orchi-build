@@ -6,7 +6,7 @@
 //   s.intercept in composerInput: gets the text first, and true means it was handled and nothing is sent
 import { div, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
-import { appHome, exec, hc, home, panes, readTextFile } from "herdr";
+import { appHome, exec, hc, home, panes, readTextFile, window as appWindow } from "herdr";
 import { clipboardImage, droppedImage, forgetImage, forgetImages, previewPath, pruneImages, splitDropped } from "./images.js";
 import { spring, transitionPolicy } from "./motion.js";
 import { waitingOnDialog } from "./route.js";
@@ -285,9 +285,10 @@ export class Composer {
   // `board` is a private pasteboard, for a test.
   pasteImage(cx, board) {
     cx.spawn(async (cx) => {
-      const path = await clipboardImage(exec, appHome(), fileName(), board);
+      let path = null, note = NO_IMAGE;
+      try { path = await clipboardImage(exec, appHome(), fileName(), { platform: appWindow()?.platform, board }); } catch (e) { note = e.message; }
       if (path) this.addImage(path);
-      this.say(path ? null : NO_IMAGE, cx);
+      this.say(path ? null : note, cx);
     });
   }
 
