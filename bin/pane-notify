@@ -3,8 +3,9 @@
 
 Usage: pane-notify   (as a Stop and Notification hook; reads the hook's JSON on stdin)
 
-The Herdr app plays its own sounds, so this hook adds only a macOS banner,
-with terminal-notifier (osascript where that is not installed), from an orchestrator pane (label or title
+The Herdr app plays its own sounds, so this hook adds only a desktop banner:
+terminal-notifier on a Mac (osascript where that is not installed), notify-send
+on Linux. It shows one from an orchestrator pane (label or title
 orch-<project>) and from a normal Claude session. It asks the app which
 terminal it runs in (HC_TERMINAL_ID) with `orchi-hc pane current`, through the
 bin/orchi-hc beside it, so it needs nothing on PATH. It says
@@ -41,6 +42,7 @@ ASKS = {"permission_prompt", "elicitation_dialog"}
 # the script, so a quote or a backslash in a message cannot change what runs.
 SCRIPT = ["on run argv", "display notification (item 2 of argv) with title (item 1 of argv)", "end run"]
 NOTIFY_TIMEOUT = 5
+APP = "Orchi"
 
 
 def herdr(*args):
@@ -62,6 +64,10 @@ def banner(title, body):
                            capture_output=True, timeout=NOTIFY_TIMEOUT)
         elif shutil.which("osascript"):
             subprocess.run(["osascript", *[a for line in SCRIPT for a in ("-e", line)], "--", title, body],
+                           capture_output=True, text=True, timeout=NOTIFY_TIMEOUT)
+        elif shutil.which("notify-send"):
+            # "--" so a title or body starting with "-" is not read as an option.
+            subprocess.run(["notify-send", "-a", APP, "--", title, body],
                            capture_output=True, text=True, timeout=NOTIFY_TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         pass
