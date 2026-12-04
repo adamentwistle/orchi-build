@@ -427,7 +427,58 @@ def test_a_failing_osascript_still_exits_zero(env):
 
 
 def test_a_worker_pane_is_quiet_on_every_banner_route(env):
-    path = osascript_only(env)
-    env.pane(label="fw-b7-bundled", title="Make the bundled pieces")
-    env.run(stop(), PATH=path)
-    assert banners(env) == [] and env.shows() == []
+    for route in (osascript_only, notify_send_only):
+        path = route(env)
+        env.pane(label="fw-b7-bundled", title="Make the bundled pieces")
+        env.run(stop(), PATH=path)
+        assert banners(env) == [] and linux_banners(env) == [] and env.shows() == []
+
+
+# Linux: no terminal-notifier and no osascript, so notify-send shows it. PATH holds only the stubs, so the real
+# notify-send on a Linux test machine is never reached.
+
+def notify_send_only(env):
+    (env.bin / "terminal-notifier").unlink(missing_ok=True)
+    (env.bin / "osascript").unlink(missing_ok=True)
+    stub = env.bin / "notify-send"
+    stub.write_text(RECORDER.format(python=sys.executable, calls=str(env.calls_file), cfg=str(env.cfg_file),
+                                    name="notify-send", rc="ns_rc"))
+    stub.chmod(0o755)
+    return f"{env.wrong}:{env.bin}"
+
+
+def linux_banners(env):
+    return [c for c in env.calls() if c[0] == "notify-send"]
+
+
+def test_on_linux_the_banner_goes_through_notify_send(env):
+    path = notify_send_only(env)
+    env.pane(title="orch-birch")
+    done = env.run(stop(last_assistant_message="PR 30 is open.\nmore"), PATH=path)
+    assert done.returncode == 0 and done.stdout == ""
+    assert linux_banners(env) == [["notify-send", "-a", "Orchi", "--", "orch-birch: done", "PR 30 is open."]]
+    assert env.shows() == [] and banners(env) == []
+
+
+@pytest.mark.parametrize("first", ["- a bullet", "-e extra", '"quoted"'])
+def test_notify_send_gets_a_leading_dash_after_the_options_end(env, first):
+    path = notify_send_only(env)
+    env.pane(title="orch-birch")
+    env.run(stop(last_assistant_message=first), PATH=path)
+    [shown] = linux_banners(env)
+    assert shown[shown.index("--") + 1:] == ["orch-birch: done", first]
+
+
+def test_on_linux_a_permission_prompt_says_it_needs_you(env):
+    path = notify_send_only(env)
+    env.pane(title="orch-birch")
+    env.run(notification(), PATH=path)
+    [shown] = linux_banners(env)
+    assert shown[shown.index("--") + 1] == "orch-birch: needs you"
+
+
+def test_a_failing_notify_send_still_exits_zero(env):
+    path = notify_send_only(env)
+    env.configure(pane={"title": "orch-birch", "cwd": "/x"}, ns_rc=1)
+    done = env.run(stop(), PATH=path)
+    assert done.returncode == 0 and done.stdout == ""

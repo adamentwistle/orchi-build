@@ -80,7 +80,7 @@ On Linux the banner is `notify-send`'s, from libnotify, which setup checks for. 
 
 ## Notifications
 
-Only orchestrator panes and normal Claude sessions notify. The switchboard pane, /fanout worker panes and subagents stay quiet. The Herdr app plays its own sounds (see `docs/space-agents.md`), so `bin/pane-notify`, a Claude Code hook, adds only a macOS banner, with `terminal-notifier`. It asks the app which terminal it runs in, from `HC_TERMINAL_ID` with the `orchi-hc` beside it (`orchi-hc pane current`), and says nothing anywhere else.
+Only orchestrator panes and normal Claude sessions notify. The switchboard pane, /fanout worker panes and subagents stay quiet. The Herdr app plays its own sounds (see `docs/space-agents.md`), so `bin/pane-notify`, a Claude Code hook, adds only a desktop banner: `terminal-notifier`'s on a Mac, `notify-send`'s on Linux. It asks the app which terminal it runs in, from `HC_TERMINAL_ID` with the `orchi-hc` beside it (`orchi-hc pane current`), and says nothing anywhere else.
 
 - quiet for a pane named or titled `switchboard`, a pane named `fw-<slug>` (fanout names every worker that way), a subagent, headless `claude -p` (it inherits the terminal id of the terminal that ran it), and a terminal the app cannot describe;
 - Stop shows "<name>: done" with the first line of the last message;
@@ -94,7 +94,7 @@ To switch it on, in `<claude_dir>/settings.json`, beside the hooks already there
 "Notification": [ { "hooks": [ { "type": "command", "command": "/Users/me/.claude/bin/pane-notify", "timeout": 10 } ] } ]
 ```
 
-Link it first (see "Linking the skills and scripts"). terminal-notifier must be allowed to notify (System Settings, Notifications). Where the hook cannot find it on its `PATH`, it shows the banner with `osascript`, which every Mac has. That banner comes from Script Editor, so allow Script Editor in Notifications too, or put `terminal-notifier` on the hook's `PATH`. After switching it on, end a turn in a normal pane and check a "<name>: done" banner appears. To switch it off, drop the two hook entries.
+Link it first (see "Linking the skills and scripts"). terminal-notifier must be allowed to notify (System Settings, Notifications). Where the hook cannot find it on its `PATH`, it shows the banner with `osascript`, which every Mac has. That banner comes from Script Editor, so allow Script Editor in Notifications too, or put `terminal-notifier` on the hook's `PATH`. On Linux the banner comes from `notify-send` (libnotify, which setup checks for), with Orchi as its app name, and needs nothing allowed. After switching it on, end a turn in a normal pane and check a "<name>: done" banner appears. To switch it off, drop the two hook entries.
 
 ## Allow rules the switchboard session needs
 
