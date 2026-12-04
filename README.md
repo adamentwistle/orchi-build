@@ -26,7 +26,8 @@ installs the rest after you agree: Herdr, Claude Code, the GitHub CLI, Node, and
 **On Linux**, Orchi never runs `sudo`. Setup checks for `git`, the GitHub CLI, Node with `npm`, Python, and
 `notify-send`. If any are missing, setup prints a single command to install them with your package manager (`pacman`,
 `apt-get`, or `dnf`). Run that command, then run `orchi` again. Orchi's background jobs are systemd user timers, so
-Linux needs a systemd user session.
+Linux needs a systemd user session. Copying from the panels and pasting images into the chat need `wl-clipboard` on
+Wayland or `xclip` on X11. Setup doesn't check for these yet.
 
 **Legwork is required.** Legwork is the project tracker Orchi works from: one Markdown file per project, each with a
 next prompt and a log. Planning reads from legwork. In each run, an orchestrator and its worker agents work on one
