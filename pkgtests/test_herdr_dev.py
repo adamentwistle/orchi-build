@@ -12,7 +12,7 @@ from conftest import ROOT
 
 SCRIPT = ROOT / "scripts" / "herdr-dev"
 
-pytestmark = pytest.mark.skipif(shutil.which("zsh") is None, reason="herdr-dev is a zsh script")
+pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="herdr-dev is a bash script")
 
 # Logs every call with the Orchi variables it was given, and answers status as a running window does.
 FAKE_APP = """#!/bin/sh
@@ -58,7 +58,7 @@ def world(tmp_path):
 
 
 def run(world, *args):
-    return subprocess.run(["zsh", str(SCRIPT), *args], env=world["env"], capture_output=True, text=True, timeout=60)
+    return subprocess.run(["bash", str(SCRIPT), *args], env=world["env"], capture_output=True, text=True, timeout=60)
 
 
 def window(world, slug="t"):
@@ -122,6 +122,32 @@ def test_up_fails_when_the_launcher_cannot_be_written(world):
     world["env"]["FAKE_ORCHI_RC"] = "0"
     assert run(world, "up", "t", str(world["repo"])).returncode != 0
     assert run(world, "install", "t", str(world["repo"])).returncode != 0
+
+
+def test_a_checkout_path_with_a_quote_still_reaches_its_launcher(world, tmp_path):
+    odd = tmp_path / "it's here"
+    shutil.copytree(world["repo"], odd)
+    run(world, "install", "t", str(odd))
+    r = subprocess.run([str(window(world) / "orchi-app" / "orchi-hc"), "x"], capture_output=True, text=True)
+    assert r.stdout == "checkout orchi-hc x\n", r.stderr
+
+
+def test_a_session_starts_in_the_login_shell_when_it_is_bash_or_zsh_and_else_in_bash(world):
+    run(world, "up", "t", str(world["repo"]))
+    for shell, want in (("/bin/bash", "/bin/bash"), ("/usr/bin/fish", "bash")):
+        world["env"]["SHELL"] = shell
+        run(world, "session", "t", "/tmp")
+        line = [l for l in (world["marks"] / "app.log").read_text().splitlines() if "space.new" in l][-1]
+        assert f'"argv": ["{want}", "-ic", "claude --model haiku --effort low"]' in line
+
+
+def test_with_no_app_in_the_home_it_uses_the_one_on_path(world, tmp_path):
+    other = tmp_path / "system-bin"
+    other.mkdir()
+    (world["home"] / ".local" / "bin" / "herdr-app").rename(other / "herdr-app")
+    world["env"]["PATH"] = f"{other}:{world['env']['PATH']}"
+    world["env"]["FAKE_ORCHI_RC"] = "0"
+    assert run(world, "up", "t", str(world["repo"])).returncode == 0
 
 
 def test_up_fails_when_the_window_does_not_answer_after_a_clean_install(world):

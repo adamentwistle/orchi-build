@@ -1,5 +1,5 @@
 // What a press in Orchi sends: answers, the clipboard, pasting into a terminal and the pending states.
-// No Herdr imports, so `node --test` can load this file. `exec`, `run` and `focused` are passed in.
+// No Herdr imports, so `node --test` can load this file. `exec`, `run`, `focused` and the platform are passed in.
 import { ABSOLUTE } from "./sessions.js";
 import { orchiDir } from "./settings.js";
 
@@ -59,16 +59,28 @@ export async function finishRun(exec, home, repo, why, s) {
 }
 
 // `exec` takes no input, so a small fixed script pipes its argument. The text stays an argument, never shell text.
-export async function copyText(exec, text) {
-  const r = await exec("sh", ["-c", 'printf %s "$1" | pbcopy', "sh", text]);
-  if (r.code !== 0) throw new Error("Could not copy that");
+// Off a Mac it's wl-copy on Wayland, else xclip on X11. Both stay running to hold the clipboard, and `exec` would wait
+// for them while they hold its output, so that goes to /dev/null. A missing one is named, with what to install.
+const COPY_MAC = 'printf %s "$1" | pbcopy';
+const COPY_LINUX = [
+  'if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-copy >/dev/null; then printf %s "$1" | wl-copy >/dev/null 2>&1',
+  'elif [ -n "$DISPLAY" ] && command -v xclip >/dev/null; then printf %s "$1" | xclip -selection clipboard >/dev/null 2>&1',
+  'elif [ -n "$WAYLAND_DISPLAY" ]; then echo "Copying needs wl-copy: install wl-clipboard" >&2; exit 127',
+  'elif [ -n "$DISPLAY" ]; then echo "Copying needs xclip: install xclip" >&2; exit 127',
+  'else echo "Could not copy that: there is no display" >&2; exit 1; fi',
+].join("\n");
+
+// `platform` is `window().platform`.
+export async function copyText(exec, text, platform) {
+  const r = await exec("sh", ["-c", platform === "macos" ? COPY_MAC : COPY_LINUX, "sh", text]);
+  if (r.code !== 0) throw new Error(firstLine(r.stderr) || "Could not copy that");
 }
 
 // Copies, shows the terminal and pastes with no Enter. It pastes only once that terminal has the keyboard, because
 // `terminal.paste` goes wherever focus is. False if it never did, with the text still on the clipboard.
-export async function pasteInto({ exec, run, focused }, terminal, text) {
+export async function pasteInto({ exec, run, focused, platform }, terminal, text) {
   if (!pasteable(text)) throw new Error("That has a control character or newline, so it can't go in a terminal");
-  await copyText(exec, text);
+  await copyText(exec, text, platform);
   run("pane.focus", { terminal });
   for (let i = 0; i < FOCUS_TRIES; i++) {
     if (focused()?.terminal === terminal) { run("terminal.paste"); return true; }

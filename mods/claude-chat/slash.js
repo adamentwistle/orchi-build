@@ -153,7 +153,9 @@ export function keysWanted({ slash, exit, usage }) {
 
 export const HEADLESS = ["-p", "--no-session-persistence", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"];
 const userLine = (text) => JSON.stringify({ type: "user", message: { role: "user", content: text } });
-// `zsh -i` gives the shell's profile, as it does for the terminals. The message is one argument, never shell text.
+// An interactive shell gives the shell's profile, as it does for the terminals. The message is one argument, never
+// shell text. The shell is picked as mods/orchi/launch.js picks it: the login shell when that is bash or zsh, else zsh
+// on a Mac and bash elsewhere. SCRIPT runs in either.
 // `claude` runs in the background with a watchdog. If it's still going after HEADLESS_S seconds the watchdog stops it,
 // and kills it 2 s later if it's still there, so a hang can't leave processes behind. That's inside `exec`'s own 30 s.
 export const HEADLESS_S = 20;
@@ -167,6 +169,8 @@ export const SCRIPT = [
   'pkill -P $dog 2>/dev/null; kill $dog 2>/dev/null',
   'exit $code',
 ].join("\n");
+export const fallbackShell = (platform) => (platform === "macos" ? "/bin/zsh" : "bash");
+export const PICK_SHELL = 's=$1 script=$2; shift 2; case ${SHELL##*/} in bash|zsh) [ -x "$SHELL" ] && s=$SHELL ;; esac; exec "$s" -ic "$script" "$s" "$@"';
 // The watchdog's TERM or KILL ends `claude` with 143 or 137.
 const STOPPED = new Set([143, 137]);
 
@@ -180,10 +184,10 @@ export function folderTrusted(claudeJson, folder) {
 // Runs `claude -p` in a folder with one message, which costs no turn when it's a local command such as /usage.
 // Resolves to its stdout. Throws when the folder isn't trusted, so nothing runs there, or when it didn't finish in time.
 // There's no JS timer here: a mod has no `setTimeout` or `clearTimeout`. The watchdog stops `claude`, and `exec` itself
-// gives up at 30 s, so the read always settles.
-export async function runHeadless(exec, folder, text, trusted) {
+// gives up at 30 s, so the read always settles. `platform` is `window().platform`.
+export async function runHeadless(exec, folder, text, trusted, platform) {
   if (trusted !== true) throw new Error("folder not trusted");
-  const r = await exec("zsh", ["-ic", SCRIPT, "zsh", userLine(text), ...HEADLESS], { cwd: folder });
+  const r = await exec("/bin/sh", ["-c", PICK_SHELL, "sh", fallbackShell(platform), SCRIPT, userLine(text), ...HEADLESS], { cwd: folder });
   if (STOPPED.has(r.code)) throw new Error("claude -p took too long");
   if (r.code !== 0 && !/"subtype"\s*:\s*"init"/.test(String(r.stdout))) throw new Error(`claude -p exited ${r.code}`);
   return r.stdout;
@@ -199,13 +203,13 @@ export const cachedList = (folder) => cache.get(folder)?.list ?? null;
 export const resetCache = () => cache.clear();
 
 // `trusted(folder)` says whether the folder is trusted, and a folder that isn't gets the table's commands only.
-export function ensureList(folder, { exec, trusted, now = Date.now }) {
+export function ensureList(folder, { exec, trusted, now = Date.now, platform }) {
   const hit = cache.get(folder);
   if (hit?.promise) return hit.promise;
   if (hit?.list) return Promise.resolve(hit.list);
   if (hit?.failedAt != null && now() - hit.failedAt < RETRY_MS) return Promise.resolve(null);
   const entry = { list: null, failedAt: null, promise: null };
-  entry.promise = Promise.resolve().then(() => trusted?.(folder)).then((ok) => runHeadless(exec, folder, "/usage", ok === true)).then((out) => {
+  entry.promise = Promise.resolve().then(() => trusted?.(folder)).then((ok) => runHeadless(exec, folder, "/usage", ok === true, platform)).then((out) => {
     const parsed = parseStream(out);
     if (!parsed.names.length) throw new Error("no commands in the init message");
     entry.list = buildList(parsed);

@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KEY_CONTEXT, LIST_KEYS, SEND_ACTION, buildList, folderTrusted, cachedList, completing, ensureList, fallbackList, filterList, GROUPS, HEADLESS, HEADLESS_S, SCRIPT, keyAction, keyBindings, keysWanted, nameParts, parseStream, resetCache, runHeadless, step } from "../../mods/claude-chat/slash.js";
+import { KEY_CONTEXT, LIST_KEYS, SEND_ACTION, buildList, folderTrusted, cachedList, completing, ensureList, fallbackList, fallbackShell, filterList, GROUPS, HEADLESS, HEADLESS_S, PICK_SHELL, SCRIPT, keyAction, keyBindings, keysWanted, nameParts, parseStream, resetCache, runHeadless, step } from "../../mods/claude-chat/slash.js";
+import * as launch from "../../mods/orchi/launch.js";
 
 // The shape `claude -p` 2.1.316 prints: the init message, and a commands_changed message cut down to 30 commands. The
 // skill and plugin names are made up.
@@ -136,15 +137,15 @@ test("without a read the table's commands still work", () => {
 
 const ok = (stdout) => ({ code: 0, stdout, stderr: "" });
 
-test("the headless call is a login zsh that pipes one user message into claude -p", async () => {
+test("the headless call is an interactive shell that pipes one user message into claude -p", async () => {
   let call;
   const exec = async (cmd, args, opts) => { call = { cmd, args, opts }; return ok(stream); };
-  await runHeadless(exec, "/work/x", "/usage", true);
-  assert.equal(call.cmd, "zsh");
-  assert.equal(call.args[0], "-ic");
-  assert.match(call.args[1], /\| claude "\$@"/);
-  assert.deepEqual(JSON.parse(call.args[3]), { type: "user", message: { role: "user", content: "/usage" } });
-  assert.deepEqual(call.args.slice(4), HEADLESS);
+  await runHeadless(exec, "/work/x", "/usage", true, "linux");
+  assert.equal(call.cmd, "/bin/sh");
+  assert.deepEqual(call.args.slice(0, 4), ["-c", PICK_SHELL, "sh", "bash"]);
+  assert.match(call.args[4], /\| claude "\$@"/);
+  assert.deepEqual(JSON.parse(call.args[5]), { type: "user", message: { role: "user", content: "/usage" } });
+  assert.deepEqual(call.args.slice(6), HEADLESS);
   assert.ok(HEADLESS.includes("--no-session-persistence"));
   assert.deepEqual(call.opts, { cwd: "/work/x" });
 });
@@ -152,8 +153,23 @@ test("the headless call is a login zsh that pipes one user message into claude -
 test("a message with quotes and dollar signs stays one argument", async () => {
   let call;
   await runHeadless(async (c, a) => { call = a; return ok(stream); }, "/x", `/usage "$(touch no)" ; \`x\``, true);
-  assert.equal(call.length, 4 + HEADLESS.length);
-  assert.equal(JSON.parse(call[3]).message.content, `/usage "$(touch no)" ; \`x\``, true);
+  assert.equal(call.length, 6 + HEADLESS.length);
+  assert.equal(JSON.parse(call[5]).message.content, `/usage "$(touch no)" ; \`x\``, true);
+});
+
+test("the headless start picks its shell as a session start does: the login shell, else zsh on a Mac and bash elsewhere", async () => {
+  assert.equal(PICK_SHELL, launch.PICK_SHELL);
+  for (const platform of ["macos", "linux", "windows", undefined]) assert.equal(fallbackShell(platform), launch.fallbackShell(platform));
+  let call;
+  await runHeadless(async (c, a) => { call = a; return ok(stream); }, "/x", "/usage", true, "macos");
+  assert.equal(call[3], "/bin/zsh");
+});
+
+test("the list passes the platform on to the headless start", async () => {
+  resetCache();
+  let call;
+  await ensureList("/p", { exec: async (c, a) => { call = a; return ok(stream); }, trusted: () => true, platform: "macos" });
+  assert.equal(call[3], "/bin/zsh");
 });
 
 test("a failed run with no init message throws, and one that exits non-zero after init is kept", async () => {
@@ -222,8 +238,13 @@ test("a headless read needs no JS timer, because Herdr's mod runtime has none", 
   } finally { Object.assign(globalThis, saved); }
 });
 
-// The real shell script, with a stand-in `claude` that hangs and the watchdog cut to one second.
-test("the watchdog stops a claude that hangs, and leaves no process behind", { skip: process.platform === "win32" }, async () => {
+// The real shell script, in each shell it can run in that is here, with a stand-in `claude` that hangs and the
+// watchdog cut to one second. `-f` keeps zsh from reading your profile.
+const has = (shell) => { try { execFileSync("/bin/sh", ["-c", `command -v ${shell}`], { stdio: "ignore" }); return true; } catch { return false; } };
+const SHELLS = [["bash", ["--norc", "--noprofile", "-c"]], ["zsh", ["-fc"]]];
+
+for (const [shell, flags] of SHELLS) {
+test(`the watchdog stops a claude that hangs, and leaves no process behind, in ${shell}`, { skip: process.platform === "win32" || !has(shell) }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "headless-"));
   const pidFile = join(dir, "pid");
   writeFileSync(join(dir, "claude"), `#!/bin/sh\necho $$ > "${pidFile}"\ncat > /dev/null\nexec sleep 30\n`);
@@ -232,7 +253,7 @@ test("the watchdog stops a claude that hangs, and leaves no process behind", { s
   const script = SCRIPT.replace(`sleep ${HEADLESS_S};`, "sleep 1;");
   const started = Date.now();
   const code = await new Promise((resolve) => {
-    execFile("zsh", ["-fc", script, "zsh", "{}", "-p"], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } }, (error) => resolve(error ? error.code : 0));
+    execFile(shell, [...flags, script, shell, "{}", "-p"], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } }, (error) => resolve(error ? error.code : 0));
   });
   assert.ok(Date.now() - started < 6000, "it gave up");
   assert.notEqual(code, 0);
@@ -240,17 +261,35 @@ test("the watchdog stops a claude that hangs, and leaves no process behind", { s
   assert.throws(() => process.kill(pid, 0), /ESRCH/);
 });
 
-test("a claude that finishes quickly keeps its own exit code and output", { skip: process.platform === "win32" }, async () => {
+test(`a claude that finishes quickly keeps its own exit code and output, in ${shell}`, { skip: process.platform === "win32" || !has(shell) }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "headless-"));
   writeFileSync(join(dir, "claude"), `#!/bin/sh\ncat > /dev/null\necho '{"type":"system","subtype":"init"}'\nexit 3\n`);
   chmodSync(join(dir, "claude"), 0o755);
   const started = Date.now();
   const r = await new Promise((resolve) => {
-    execFile("zsh", ["-fc", SCRIPT, "zsh", "{}", "-p"], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } }, (error, stdout) => resolve({ code: error ? error.code : 0, stdout }));
+    execFile(shell, [...flags, SCRIPT, shell, "{}", "-p"], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } }, (error, stdout) => resolve({ code: error ? error.code : 0, stdout }));
   });
   assert.ok(Date.now() - started < 5000, "it didn't wait for the watchdog");
   assert.equal(r.code, 3);
   assert.match(r.stdout, /"init"/);
+});
+}
+
+// The whole start as Herdr's exec runs it: /bin/sh picks bash, which runs SCRIPT interactively. HOME is a scratch folder,
+// so no profile of yours loads.
+test("a real headless start through the picked shell gives claude the message and keeps its output", { skip: process.platform === "win32" || !has("bash") }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "headless-"));
+  writeFileSync(join(dir, "claude"), `#!/bin/sh\nread -r line\nprintf '%s\\n' "$line" "$*"\n`);
+  chmodSync(join(dir, "claude"), 0o755);
+  const env = { HOME: dir, SHELL: "/usr/bin/fish", PATH: `${dir}:/usr/bin:/bin` };
+  const exec = (command, args, opts) => new Promise((resolve) => {
+    const child = execFile(command, args, { ...opts, env, timeout: 10000 }, (error, stdout, stderr) => resolve({ code: error ? error.code ?? 1 : 0, stdout, stderr }));
+    child.stdin.end();
+  });
+  const out = await runHeadless(exec, dir, `/usage "$(touch no)"`, true, "linux");
+  const [line, args] = out.trim().split("\n").slice(-2);
+  assert.equal(JSON.parse(line).message.content, `/usage "$(touch no)"`);
+  assert.equal(args, HEADLESS.join(" "));
 });
 
 test("an init message with no names counts as a failure", async () => {

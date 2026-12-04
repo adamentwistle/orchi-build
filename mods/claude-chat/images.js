@@ -6,7 +6,7 @@ const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
 // A line break in a name would split the path, and the rest would go in as text.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
-// `pbpaste` can't read images. This takes the clipboard's PNG, or turns its TIFF into one. The path stays an argument.
+// On a Mac, `pbpaste` can't read images. This takes the clipboard's PNG, or turns its TIFF into one. The path stays an argument.
 // The second argument names a private pasteboard, so a test never touches the real clipboard.
 const READ_CLIPBOARD = `ObjC.import("AppKit");
 function run(argv) {
@@ -27,12 +27,35 @@ export const isImagePath = (path) => IMAGE.test(String(path ?? "")) && !CONTROL.
 const imageDir = (home) => `${home}/${IMAGE_FOLDER}`;
 const inFolder = (home, path) => String(path).startsWith(`${imageDir(home)}/`) && !String(path).includes("/../");
 
-// The clipboard's image as a file, or null when it holds none. `home` is `appHome()`.
-export async function clipboardImage(exec, home, name, board = "") {
+// Off a Mac the clipboard's PNG comes from wl-paste on Wayland, else xclip on X11, through a part file so a failed read
+// leaves nothing at the path. Other image types are not converted. It prints "ok", "none", or what to install.
+const READ_LINUX = [
+  'path=$1 part=$1.part',
+  'if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-paste >/dev/null; then',
+  '  wl-paste --list-types 2>/dev/null | grep -qx image/png || { echo none; exit 0; }',
+  '  wl-paste --type image/png >"$part" 2>/dev/null',
+  'elif [ -n "$DISPLAY" ] && command -v xclip >/dev/null; then',
+  '  xclip -selection clipboard -t TARGETS -o 2>/dev/null | grep -qx image/png || { echo none; exit 0; }',
+  '  xclip -selection clipboard -t image/png -o >"$part" 2>/dev/null',
+  'elif [ -n "$WAYLAND_DISPLAY" ]; then echo "needs: Pasting an image needs wl-paste: install wl-clipboard"; exit 0',
+  'elif [ -n "$DISPLAY" ]; then echo "needs: Pasting an image needs xclip: install xclip"; exit 0',
+  'else echo none; exit 0; fi',
+  'if [ -s "$part" ] && mv -f "$part" "$path"; then echo ok; else rm -f "$part"; echo none; fi',
+].join("\n");
+
+// The clipboard's image as a file, or null when it holds none. Throws when the tool that reads it is missing, naming
+// what to install. `home` is `appHome()`, and `platform` is `window().platform`. Only a Mac has private pasteboards,
+// so elsewhere a test that names one gets null and the real clipboard is never read.
+export async function clipboardImage(exec, home, name, { platform, board = "" } = {}) {
   const path = `${imageDir(home)}/${name}.png`;
+  if (platform !== "macos" && board) return null;
   await exec("mkdir", ["-p", "-m", "700", imageDir(home)]);
-  const r = await exec("osascript", ["-l", "JavaScript", "-e", READ_CLIPBOARD, path, board]);
-  return r.code === 0 && r.stdout.trim() === "ok" ? path : null;
+  const r = platform === "macos"
+    ? await exec("osascript", ["-l", "JavaScript", "-e", READ_CLIPBOARD, path, board])
+    : await exec("sh", ["-c", READ_LINUX, "sh", path]);
+  const said = String(r.stdout ?? "").trim();
+  if (r.code === 0 && said.startsWith("needs: ")) throw new Error(said.slice("needs: ".length));
+  return r.code === 0 && said === "ok" ? path : null;
 }
 
 // Dropped files: images wait in the composer, and anything else goes in as a path.

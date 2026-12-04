@@ -31,7 +31,7 @@ herdr-app shot /path/to/file.png                  # saves the last window frame
 - `check` runs apart from the window, so `settings()`, `fonts()` and `panes()` there aren't the live ones. A mod's `console.log` isn't shown either. `writeTextFile` to a path that doesn't exist yet gets data out.
 - `shot` shows what's on screen, so it can't confirm anything on a hidden tab, and a person using the window can move it.
 - `tab.new` selects its tab and takes focus, even in a `space` that isn't selected. To open a tab without moving the window, start a terminal with `hc run` and `herdr.space` and `herdr.tab` labels. Herdr shows it as a tab of its own, and `tab.rename` names it about 0.4 s later. Don't move a window someone is using.
-- `PATH` set when a terminal starts doesn't last: `~/.zshenv` puts Homebrew first in every zsh. Set it after zsh starts, as `mods/orchi/launch.js` does.
+- `PATH` set when a terminal starts doesn't last on a Mac: `~/.zshenv` puts Homebrew first in every zsh. Set a variable after the shell starts, as `mods/orchi/launch.js` does with `CLAUDE_CONFIG_DIR`.
 - A session in a folder Claude Code has no accepted entry for stops at the trust question, even if a parent folder is trusted. The flag is `hasTrustDialogAccepted` under `projects` in `<claude_dir>/.claude.json`. That question is yours to answer.
 - `agent` in `herdr-app status` doesn't always name the newest terminal. After one press it read `win/t1`, on another machine, while the new terminal was `t2p`. Use `hc ls` to find where a terminal landed.
 - A `--task` given to `tab.new` didn't reach a fresh Claude Code in testing. Use `hc send` once it's up.
@@ -52,7 +52,7 @@ herdr-app shot /path/to/file.png                  # saves the last window frame
 - `panes()` gives a mod pane no props, so anything another mod needs to know about it has to live in `shared`. `shared` is saved to `~/.config/herdr-app/shared.json` and survives a window restart.
 - A mod pane split into a tab comes back after a window restart, with its zoom, its pane id and its `props()`.
 - A key reaches a mod with the action `<mod>.<command>`, delivered to `nextCommand()`. `herdr-app do <mod>.<command>` reaches it too, which tests a mod's logic with no press. The comment in `gpui-kit.d.ts` shows a colon, which is out of date.
-- `hc run -- claude` skips `~/.zshrc`, so the session has no `CLAUDE_CONFIG_DIR` and uses the default profile. Start it with `zsh -ic 'claude ...'`.
+- `hc run -- claude` skips the shell's rc file (`~/.zshrc`, `~/.bashrc`), so the session has no `CLAUDE_CONFIG_DIR` and uses the default profile. Start it in an interactive shell, `zsh -ic 'claude ...'` or `bash -ic`, as `mods/orchi/launch.js` does with the login shell.
 - `cliclick` presses aren't reliable on the tab bar. They need a held press (`dd:`, about 90 ms, `du:`), and there are stretches when none land even though a hand press works. A key sent with `cliclick kd:ctrl,shift t:j` missed too, so use a real `CGEvent` for keys.
 - `list` can't be scrolled from code: `track_scroll` is ignored, with only a line in the log. Use `v_virtual_list` and tell it the heights, and both come from `gpui-base`, not `gpui-kit`, as `TextView` does. Neither list's rows can hold a handler, so anything pressable has to be its own item.
 - An exception in a list's row function blanks the list and leaves `herdr-app status` at `"errors": []`. Look in the log, which for a private window is `~/.config/hd/<slug>/window.log`.

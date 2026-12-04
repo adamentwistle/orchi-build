@@ -3,7 +3,7 @@
 //   terminal, session(), threadEnd(), own(), paneHeight(), submit(text, cx), send(text, cx), say(note, cx), moved(height), input
 // Colours come from `theme()` in the view files.
 import { h_flex, v_flex, VirtualListScrollHandle } from "gpui-base";
-import { appHome, exec, hc, home, panes, readTextFile, run, shared } from "herdr";
+import { appHome, exec, hc, home, panes, readTextFile, run, shared, window as appWindow } from "herdr";
 import { terminalSteps } from "./dialog.js";
 import { dialogNet, route } from "./route.js";
 import { cachedList, completing, completionRows, ensureList, fallbackList, filterList, folderTrusted, keysWanted, pick, rowNumber, startRow, step } from "./slash.js";
@@ -94,7 +94,7 @@ export class Commands {
       const slash = this.slash = { typed: "", index: 0, moved: false, entered: false, list: null, rows: [], flat: [] };
       cx.timer.after(ENTER_MS, (cx) => { if (this.slash === slash) { slash.entered = true; cx.notify(); } });
       const folder = this.folder();
-      if (folder) cx.spawn(async (cx) => { await ensureList(folder, { exec, trusted: (f) => this.trusted(f) }); cx.notify(); });
+      if (folder) cx.spawn(async (cx) => { await ensureList(folder, { exec, trusted: (f) => this.trusted(f), platform: appWindow()?.platform }); cx.notify(); });
     }
     if (this.slash.typed !== text) { this.slash.typed = text; this.slash.index = 0; this.slash.moved = false; }
     cx.notify();
@@ -203,7 +203,7 @@ export class Commands {
       u.detail = { status: "loading" };
       let next;
       try {
-        next = !folder ? { status: "error", reason: "no folder" } : (await this.trusted(folder)) ? { status: "ready", data: await sharedDetail(exec, folder, true) } : { status: "untrusted" };
+        next = !folder ? { status: "error", reason: "no folder" } : (await this.trusted(folder)) ? { status: "ready", data: await sharedDetail(exec, folder, true, appWindow()?.platform) } : { status: "untrusted" };
       } catch (e) { next = { status: "error", reason: e?.message }; }
       if (!live()) return;
       u.detail = next;

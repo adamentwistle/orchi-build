@@ -168,11 +168,11 @@ Each project repo's gitignored `.claude/settings.local.json` needs allow rules, 
 
 `bin/orchi-hc` is one `exec` of `bin/herdr-adapter`, which maps each call onto the app's `hc`. Whatever `HC_TERMINAL_ID`, `HERDR_PANE_ID` or `ORCHI_HERDR` hold, the call goes to the adapter. The adapter answers `--help`, `-h`, `--version`, `-V`, `--skill` and no arguments itself: help lists what is mapped, the version is the adapter's name and `hc --version`, and `--skill` prints `skills/herdr/SKILL.md`. `bin/tests/test_orchi_hc.py` proves the arguments, stdin, stdout, stderr, exit code, environment and process id all come through unchanged.
 
-`orchi` writes a launcher at `~/.local/bin/orchi-hc`, which runs `bin/orchi-hc` in the checkout it installed. `~/.local/bin` is on `PATH` already, for `hc` and `herdr-app`, so `orchi-hc` works in every terminal, an agent's Bash tool and a `zsh -c` command alike. If the checkout it points at goes, the launcher fails, and the next `orchi` run writes it again with the new path. `orchi uninstall` removes it with Orchi's other owned files.
+`orchi` writes a launcher at `~/.local/bin/orchi-hc`, which runs `bin/orchi-hc` in the checkout it installed. `~/.local/bin` is on `PATH` already, for `hc` and `herdr-app`, so `orchi-hc` works in every terminal, an agent's Bash tool and a `bash -c` or `zsh -c` command alike. If the checkout it points at goes, the launcher fails, and the next `orchi` run writes it again with the new path. `orchi uninstall` removes it with Orchi's other owned files.
 
 Older versions called the wrapper `herdr` and put its launcher at `~/.local/libexec/orchi-app/herdr`, first on the `PATH` of the sessions Orchi started. The next `orchi` run removes that launcher and its folder, but only if they are still the ones `orchi` wrote, and `orchi doctor` names the launcher as no longer shipped until then.
 
-The panels start Claude Code with `HERDR_ENV=1`, which `/fanout` checks before it uses panes, and `agent start` here does the same, so an orchestrator hands it to its workers. When Orchi's settings set `claude_dir`, both also give the session `CLAUDE_CONFIG_DIR` set to it, so it runs under the profile the panels read, whatever `~/.zshrc` sets. Neither changes `PATH`.
+The panels start Claude Code with `HERDR_ENV=1`, which `/fanout` checks before it uses panes, and `agent start` here does the same, so an orchestrator hands it to its workers. When Orchi's settings set `claude_dir`, both also give the session `CLAUDE_CONFIG_DIR` set to it, so it runs under the profile the panels read, whatever the shell's rc file sets. Neither changes `PATH`. The panels start the session in your login shell when that is bash or zsh, else zsh on a Mac and bash on Linux (ADR 12).
 
 Terminal Herdr is not supported. Where the app's `hc` does a job, nothing else does it: `switchboard-lock` has no second Herdr to ask, `pane-notify` takes the terminal from `HC_TERMINAL_ID`, and a lock an older version wrote for a terminal Herdr pane counts as a switchboard that has gone.
 
@@ -205,7 +205,7 @@ Any other call fails with `not_mapped`. Use `hc` for it instead.
 
 ## Linking the skills and scripts
 
-Claude Code reads the skills and commands from `claude_dir`, so link them there from the checkout. Then a pull is the install. A few scripts go in `<claude_dir>/bin`, which goes on your `PATH`: add `export PATH="$HOME/.claude/bin:$PATH"` to `~/.zshrc`. Put only these there, not the whole of `bin/`. `orchi-hc` is on `PATH` already, from the launcher `orchi` writes in `~/.local/bin` (see "orchi-hc").
+Claude Code reads the skills and commands from `claude_dir`, so link them there from the checkout. Then a pull is the install. A few scripts go in `<claude_dir>/bin`, which goes on your `PATH`: add `export PATH="$HOME/.claude/bin:$PATH"` to your shell's rc file (`~/.zshrc`, or `~/.bashrc` with bash). Put only these there, not the whole of `bin/`. `orchi-hc` is on `PATH` already, from the launcher `orchi` writes in `~/.local/bin` (see "orchi-hc").
 
 ```
 O=~/orchi-build C=~/.claude    # your orchi_dir and claude_dir

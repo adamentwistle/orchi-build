@@ -22,7 +22,7 @@
 - What it's waiting on is the agent's own report: `terminals()` gives `report.msg`, such as `answer: Which colour? (Red · Blue)` or `approve Bash: <command>`. A report sent through OSC 7501 needs its `msg` base64 encoded, or the message, and sometimes the whole report, is dropped. Without a message it says the report's kind (needs permission, has a question, needs a sign-in), and a sub-agent stopped on an error says so.
 - Oldest is the terminal's `status_ms` when there is one. `terminals()` gave null there in testing, so it falls back to when this mod saw the state change, then to the app's `seq`.
 - A blocked agent's row in its space shows the same reason on a second line.
-- `cmd-shift-u` (`keys/space-agents.json`, merged by `orchi`) jumps to the agent that has waited longest. It reaches the sidebar only while it's shown, so not with the sidebar hidden.
+- `cmd-shift-u` on a Mac, `ctrl-shift-u` on Linux (`keys/space-agents.json`, merged by `orchi`, which turns Cmd into Ctrl off a Mac) jumps to the agent that has waited longest. It reaches the sidebar only while it's shown, so not with the sidebar hidden.
 - Nothing here answers a dialog: a press only takes you there. The chat pane has a safe way to answer, which reads the screen again and presses only if the dialog is still the one drawn on its card (`checkPress` in `mods/claude-chat/dialog.js`). The sidebar shows one line, not the options, so a press here couldn't show you what it would answer.
 
 ## The header and the rows

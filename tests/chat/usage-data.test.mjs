@@ -80,7 +80,7 @@ test("loadDetail runs claude -p /usage and parses what came back", async () => {
   const exec = async (cmd, args, opts) => { seen = { cmd, args, opts }; return { code: 0, stdout: JSON.stringify({ type: "result", result: text }) + "\n", stderr: "" }; };
   const detail = await loadDetail(exec, "/work/x", true);
   assert.equal(detail.ranges.length, 2);
-  assert.equal(JSON.parse(seen.args[3]).message.content, "/usage");
+  assert.equal(JSON.parse(seen.args[5]).message.content, "/usage");
   assert.equal(seen.opts.cwd, "/work/x");
   await assert.rejects(loadDetail(async () => ({ code: 0, stdout: JSON.stringify({ type: "result", result: "no screen here" }), stderr: "" }), "/x", true));
   await assert.rejects(loadDetail(async () => { throw new Error("timed out"); }, "/x", true));

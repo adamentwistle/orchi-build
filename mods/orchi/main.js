@@ -3,7 +3,7 @@
 // switchboard.js. It reads shared state once per render, into `frame`. Dismissing is kept in this panel.
 import { View } from "gpui-kit";
 import { InputState, TextareaState } from "gpui-base";
-import { exec, hc, home, appHome, readTextFile, writeTextFile, terminals, spaces, theme, run, shared, setShared, focused, watchFolder, nextCommand } from "herdr";
+import { exec, hc, home, appHome, readTextFile, writeTextFile, terminals, spaces, theme, run, shared, setShared, focused, watchFolder, nextCommand, window } from "herdr";
 import { scriptFile, scriptSteps, testing } from "./test-hook.js";
 import { boardActivity, liveDecisions, parseProgress, parseItems, parseContext, parseModel, workerPhase } from "./parse.js";
 import { metersFrom } from "./usage.js";
@@ -46,7 +46,8 @@ const expand = (path) => (path?.startsWith("~/") ? `${home()}${path.slice(1)}` :
 const attempt = async (job, fallback = null) => { try { return (await job()) ?? fallback; } catch { return fallback; } };
 const readText = (path) => attempt(() => readTextFile(path), "");
 const hex = (length) => Array.from({ length }, () => Math.floor(Math.random() * 16).toString(16)).join("");
-const io = async () => ({ exec, hc, home, readTextFile, writeTextFile, terminals, spaces, now: Date.now, random: () => hex(8), discarded: () => shared(DISCARDED) ?? [], orchi: await orchi() });
+const platform = () => window()?.platform;
+const io = async () => ({ exec, hc, home, readTextFile, writeTextFile, terminals, spaces, now: Date.now, random: () => hex(8), discarded: () => shared(DISCARDED) ?? [], orchi: await orchi(), platform: platform() });
 
 async function readUsage() {
   const text = await readText(`${home()}/.cache/orchi/usage.json`);
@@ -268,11 +269,11 @@ export default class Orchi extends View {
       const holder = await ensureSwitchboard(await io(), this.switchboardChoice());
       const line = d ? discussLine(d) : null;
       if (line && holder.started) {
-        await copyText(exec, line);
+        await copyText(exec, line, platform());
         this.note = "Copied, not sent";
       }
       if (line && !holder.started) {
-        if (!await pasteInto({ exec, run, focused }, holder.terminal, line)) this.note = "Copied, not pasted";
+        if (!await pasteInto({ exec, run, focused, platform: platform() }, holder.terminal, line)) this.note = "Copied, not pasted";
         return;
       }
       run("agent.focus", { terminal: holder.terminal });
@@ -302,12 +303,12 @@ export default class Orchi extends View {
 
   answerAction(d, cx) { this.send(d, actionAnswer(this.actionText), cx); }
 
-  copyCommand(d, cx) { this.act(async () => { await copyText(exec, d.run); this.note = "Copied"; }, cx); }
+  copyCommand(d, cx) { this.act(async () => { await copyText(exec, d.run, platform()); this.note = "Copied"; }, cx); }
 
   // Never presses Enter. The permission check wants the user's own action in that session.
   putInTerminal(d, cx) {
     this.act(async () => {
-      if (!await pasteInto({ exec, run, focused }, d.address, d.run)) this.note = "Copied, not pasted";
+      if (!await pasteInto({ exec, run, focused, platform: platform() }, d.address, d.run)) this.note = "Copied, not pasted";
     }, cx);
   }
 
@@ -505,7 +506,7 @@ export default class Orchi extends View {
     this.planError = null;
     cx.spawn(async (cx) => {
       try {
-        const terminal = await startClaude({ exec, hc, home, orchi: await orchi() }, {
+        const terminal = await startClaude({ exec, hc, home, orchi: await orchi(), platform: platform() }, {
           ...PLANNER, task: planTask(project.name, planningFile(project.file), project.file), tab: `Plan ${project.name}`, folder, space, labels: [`orchi.plan=${project.file}`],
         });
         run("agent.focus", { terminal });

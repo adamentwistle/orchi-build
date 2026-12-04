@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -530,6 +531,11 @@ def name_tab(tab, name):
         time.sleep(POLL)
 
 
+def login_shell(environ=os.environ, platform=sys.platform):
+    """The user's shell, else zsh on a Mac, where it is the default, and bash elsewhere."""
+    return environ.get("SHELL") or ("/bin/zsh" if platform == "darwin" else shutil.which("bash") or "/bin/sh")
+
+
 def open_tab(space, name, folder, env=()):
     """(tab id, terminal address) of a new tab in a space, with a shell in it.
 
@@ -537,7 +543,7 @@ def open_tab(space, name, folder, env=()):
     this never uses it. Herdr gives a terminal labelled with a tab id it doesn't
     know a tab of its own, and leaves the window alone."""
     tab = f"tb{uuid.uuid4().hex}"
-    shell = os.environ.get("SHELL") or "/bin/zsh"
+    shell = login_shell()
     argv = ["/usr/bin/env", *env, shell] if env else [shell]
     address = hc("run", "--bg", "--keep", "--no-parent", "--outlive-parent", "--cwd", folder,
                  "--label", f"herdr.space={space}", "--label", f"herdr.tab={tab}",

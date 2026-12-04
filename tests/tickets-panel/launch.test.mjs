@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { claudeArgv, localSpace, startClaude } from "../../mods/tickets/launch.js";
+import { execFile, execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PICK_SHELL, claudeArgv, fallbackShell, localSpace, startClaude } from "../../mods/tickets/launch.js";
 
 const standIns = (run, renames = [{ code: 0, stdout: "{}" }]) => {
   const calls = [];
@@ -92,11 +95,22 @@ test("the session is marked as an app session and keeps its PATH, with the task 
   await startClaude(s, { ...ask, task: 'a; rm "$x"' });
   const run = s.calls[0];
   const argv = run.slice(run.indexOf("--") + 1);
-  assert.deepEqual(argv.slice(0, 2), ["/bin/zsh", "-ic"]);
+  assert.deepEqual(argv.slice(0, 5), ["/bin/sh", "-c", PICK_SHELL, "sh", "bash"]);
   // orchi-hc is in ~/.local/bin, so nothing goes in front of the real herdr on PATH.
-  assert.match(argv[2], /^export HERDR_ENV=1; "\$@"; exec zsh -i$/);
+  assert.match(argv[5], /^export HERDR_ENV=1; "\$@"; exec "\$0" -i$/);
   assert.ok(!argv.some((a) => a.includes("PATH") || a.includes("orchi-app")));
-  assert.deepEqual(argv.slice(3), ["zsh", "claude", "--model", "m", "--effort", "low", 'a; rm "$x"']);
+  assert.deepEqual(argv.slice(6), ["claude", "--model", "m", "--effort", "low", 'a; rm "$x"']);
+});
+
+test("with no login shell it can use, a session gets zsh on a Mac and bash elsewhere", async () => {
+  assert.equal(fallbackShell("macos"), "/bin/zsh");
+  for (const platform of ["linux", "windows", undefined]) assert.equal(fallbackShell(platform), "bash");
+  for (const [platform, shell] of [["macos", "/bin/zsh"], ["linux", "bash"]]) {
+    const s = { ...standIns(STARTED), platform };
+    await startClaude(s, ask);
+    const run = s.calls[0];
+    assert.equal(run[run.indexOf("--") + 5], shell);
+  }
 });
 
 test("each start gets its own tab id", async () => {
@@ -160,33 +174,33 @@ const argvOf = (s) => { const run = s.calls[0]; return run.slice(run.indexOf("--
 test("a session runs under the profile the settings set, so it is the one the panels read", async () => {
   const s = { ...standIns(STARTED), orchi: { claude_dir: "/Users/x/.claude-alt", orchi_dir: "/Users/x/orchi-build" } };
   await startClaude(s, { ...ask, task: 'a; rm "$x"' });
-  // Exported by the shell, not put in front with env, so a `claude` function in ~/.zshrc still runs.
-  assert.match(argvOf(s)[2], /^export HERDR_ENV=1 CLAUDE_CONFIG_DIR="\$1"; shift; "\$@"; exec zsh -i$/);
-  assert.deepEqual(argvOf(s).slice(3), ["zsh", "/Users/x/.claude-alt", "claude", "--model", "m", "--effort", "low", 'a; rm "$x"']);
+  // Exported by the shell, not put in front with env, so a `claude` function in the shell's rc file still runs.
+  assert.match(argvOf(s)[5], /^export HERDR_ENV=1 CLAUDE_CONFIG_DIR="\$1"; shift; "\$@"; exec "\$0" -i$/);
+  assert.deepEqual(argvOf(s).slice(6), ["/Users/x/.claude-alt", "claude", "--model", "m", "--effort", "low", 'a; rm "$x"']);
 });
 
 test("a profile folder with spaces or quotes stays one argument", async () => {
   const s = { ...standIns(STARTED), orchi: { claude_dir: `/Users/x/my "profile"; rm` } };
   await startClaude(s, ask);
-  assert.equal(argvOf(s)[4], `/Users/x/my "profile"; rm`);
+  assert.equal(argvOf(s)[6], `/Users/x/my "profile"; rm`);
 });
 
 test("the switchboard is pinned to ~/.claude when the settings set no profile, as the watcher does", async () => {
   const s = { ...standIns(STARTED), orchi: {} };
   await startClaude(s, { ...ask, pinProfile: true });
-  assert.equal(argvOf(s)[4], "/Users/x/.claude");
+  assert.equal(argvOf(s)[6], "/Users/x/.claude");
   const set = { ...standIns(STARTED), orchi: { claude_dir: "/p" } };
   await startClaude(set, { ...ask, pinProfile: true });
-  assert.equal(argvOf(set)[4], "/p");
+  assert.equal(argvOf(set)[6], "/p");
 });
 
 test("with no profile in the settings the session keeps the shell's own", async () => {
   for (const orchi of [undefined, {}, { claude_dir: null }, { claude_dir: "  " }]) {
     const s = { ...standIns(STARTED), orchi };
     await startClaude(s, ask);
-    assert.deepEqual(argvOf(s).slice(3, 5), ["zsh", "claude"]);
+    assert.equal(argvOf(s)[6], "claude");
     assert.ok(!argvOf(s).some((a) => a.includes("CLAUDE_CONFIG_DIR")));
-    assert.ok(!argvOf(s)[2].includes("shift"));
+    assert.ok(!argvOf(s)[5].includes("shift"));
   }
 });
 
@@ -208,4 +222,69 @@ test("a focused start shows the new tab's space and then the tab, once the tab h
   await startClaude({ exec: async (c, a) => { quiet.push(a[1]); return { code: 0, stdout: "" }; }, hc, home: () => "/Users/a", orchi: {} },
     { model: "opus", effort: "high", task: "t", tab: "T", folder: "/x", space: "sp1" });
   assert.equal(quiet.includes("space.select"), false);
+});
+
+// ---- the real shells ----
+
+// Runs the argv a start hands to hc with the real /bin/sh and bash, in a scratch HOME so no profile of yours loads.
+// `zsh` and `bash` here are stand-ins that note which one ran, then run the real bash. `claude` prints what it got.
+const realBash = (() => { try { return execFileSync("/bin/sh", ["-c", "command -v bash"], { encoding: "utf8" }).trim(); } catch { return ""; } })();
+
+function scratch() {
+  const dir = mkdtempSync(join(tmpdir(), "launch-"));
+  for (const sub of ["bin", "login", "home"]) mkdirSync(join(dir, sub));
+  const marks = join(dir, "marks");
+  const tool = (path, body) => { writeFileSync(path, `#!/bin/sh\n${body}\n`); chmodSync(path, 0o755); };
+  tool(join(dir, "bin", "bash"), `echo fallback >> "${marks}"\nexec "${realBash}" "$@"`);
+  tool(join(dir, "login", "zsh"), `echo login >> "${marks}"\nexec "${realBash}" "$@"`);
+  tool(join(dir, "bin", "claude"), 'printf "%s\\n" "HERDR_ENV=$HERDR_ENV" "CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR-unset}" "$@"');
+  const marked = () => { try { return readFileSync(marks, "utf8").trim().split("\n"); } catch { return []; } };
+  return { dir, marked, env: (extra) => ({ HOME: join(dir, "home"), PATH: `${join(dir, "bin")}:/usr/bin:/bin`, ...extra }) };
+}
+
+async function startedArgv(orchi, platform) {
+  const s = { ...standIns(STARTED), orchi, platform };
+  await startClaude(s, { ...ask, task: 'a; rm "$x"' });
+  const run = s.calls[0];
+  return run.slice(run.indexOf("--") + 1);
+}
+
+// stdin closes at once, so the shell that stays when claude ends exits too.
+const runReal = (argv, env) => new Promise((resolve) => {
+  const child = execFile(argv[0], argv.slice(1), { env, timeout: 10000 }, (error, stdout, stderr) => resolve({ code: error ? error.code ?? 1 : 0, stdout, stderr }));
+  child.stdin.end();
+});
+
+test("a real start runs claude in the login shell, with the task one argument and HERDR_ENV set", { skip: !realBash }, async () => {
+  const w = scratch();
+  const r = await runReal(await startedArgv({}, "linux"), w.env({ SHELL: join(w.dir, "login", "zsh") }));
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n"), ["HERDR_ENV=1", "CLAUDE_CONFIG_DIR=unset", "--model", "m", "--effort", "low", 'a; rm "$x"']);
+  // The same shell starts again once claude ends.
+  assert.deepEqual(w.marked(), ["login", "login"]);
+});
+
+test("a real start exports the profile the settings name", { skip: !realBash }, async () => {
+  const w = scratch();
+  const r = await runReal(await startedArgv({ claude_dir: `/p/my "profile"; rm` }, "linux"), w.env({ SHELL: join(w.dir, "login", "zsh") }));
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n").slice(0, 2), ["HERDR_ENV=1", `CLAUDE_CONFIG_DIR=/p/my "profile"; rm`]);
+});
+
+test("a login shell that isn't bash or zsh, or isn't there, falls back to bash", { skip: !realBash }, async () => {
+  for (const shell of ["", "/usr/bin/fish", "/nowhere/bash"]) {
+    const w = scratch();
+    const r = await runReal(await startedArgv({}, "linux"), w.env({ SHELL: shell }));
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /^HERDR_ENV=1\n/);
+    assert.deepEqual(w.marked(), ["fallback", "fallback"], shell);
+  }
+});
+
+// Where /bin/sh is bash, an unset SHELL is filled in from the account's login shell, so only the start is checked.
+test("with no SHELL at all, claude still starts", { skip: !realBash }, async () => {
+  const w = scratch();
+  const r = await runReal(await startedArgv({}, "linux"), w.env({}));
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^HERDR_ENV=1\n/);
 });
