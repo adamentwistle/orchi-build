@@ -1266,3 +1266,58 @@ def test_a_named_folder_that_is_gone_moves_to_the_files_that_came_with_orchi(mac
     code, report = go(["Orchi folder"])
     assert code == 0 and states(report) == {"Orchi folder": "fixed"}
     assert settings_file() == {"orchi_dir": str(paths.data_dir()), "worker_limit": 3}
+
+
+# Claude Code's state for the sessions Orchi starts
+
+def test_the_plain_claude_state_is_copied_for_sessions_orchi_starts(mac, home):
+    mac.settings(claude_dir="~/.claude")
+    plain = home / ".claude.json"
+    plain.write_text('{"hasCompletedOnboarding": true, "projects": {}}')
+    code, report = go(["Claude state"])
+    assert code == 0 and states(report) == {"Claude state": "fixed"}
+    own = home / ".claude" / ".claude.json"
+    assert own.read_text() == plain.read_text()
+    assert own.stat().st_mode & 0o777 == 0o600
+    assert go(["Claude state"], fix=False)[0] == 0
+
+
+def test_a_profile_state_claude_code_already_keeps_stays(mac, home):
+    mac.settings(claude_dir="~/.claude")
+    (home / ".claude.json").write_text('{"hasCompletedOnboarding": true}')
+    (home / ".claude").mkdir(exist_ok=True)
+    (home / ".claude" / ".claude.json").write_text('{"b": 2}')
+    assert states(go(["Claude state"])[1]) == {"Claude state": "ok"}
+    assert (home / ".claude" / ".claude.json").read_text() == '{"b": 2}'
+
+
+def test_with_no_plain_state_nothing_is_made(mac, home):
+    mac.settings(claude_dir="~/.claude")
+    assert states(go(["Claude state"])[1]) == {"Claude state": "ok"}
+    assert not (home / ".claude" / ".claude.json").exists()
+
+
+def test_before_claude_codes_first_run_the_plain_state_is_not_copied(mac, home):
+    # Until then it may hold only the trust Orchi wrote, and a copy would stand in for what Claude Code writes later.
+    mac.settings(claude_dir="~/.claude")
+    (home / ".claude.json").write_text('{"projects": {"/x": {"hasTrustDialogAccepted": true}}}')
+    assert states(go(["Claude state"])[1]) == {"Claude state": "ok"}
+    assert not (home / ".claude" / ".claude.json").exists()
+
+
+def test_another_profile_folder_is_its_own_and_is_left_alone(mac, home):
+    mac.settings(claude_dir="~/.claude-other")
+    (home / ".claude.json").write_text('{"hasCompletedOnboarding": true}')
+    assert states(go(["Claude state"])[1]) == {"Claude state": "ok"}
+    assert not (home / ".claude-other" / ".claude.json").exists()
+
+
+def test_the_copied_state_is_then_trusted_like_the_plain_one(mac, home):
+    mac.settings(claude_dir="~/.claude", legwork_dir="~/legwork")
+    (home / "legwork").mkdir()
+    (home / ".claude.json").write_text('{"numStartups": 4, "hasCompletedOnboarding": true}')
+    code, report = go(["Claude state", "Folder trust"])
+    assert code == 0, report
+    for config in (home / ".claude.json", home / ".claude" / ".claude.json"):
+        got = json.loads(config.read_text())
+        assert got["numStartups"] == 4 and got["projects"][str(home / "legwork")]["hasTrustDialogAccepted"] is True
