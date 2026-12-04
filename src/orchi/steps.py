@@ -1,7 +1,7 @@
 """The steps bare `orchi` and `orchi doctor` run, in order. Each is one thing Orchi checks and can fix."""
 import os
 
-from orchi import claude, herdr, migrate, paths, settings, sources, system, tools, usage
+from orchi import claude, herdr, migrate, paths, settings, settings_write, sources, system, tools, usage
 from orchi.engine import Step, broken, needs_fix, ok
 
 
@@ -46,6 +46,34 @@ class Settings(Step):
         return broken("; ".join(problems)) if problems else ok()
 
 
+class OrchiFolder(Step):
+    """orchi_dir holds Orchi's scripts, since the switchboard starts in it and runs them from its bin/. A checkout the
+    settings name, or one at ~/orchi-build, stays. Without one, as after an install, it is the files that came with
+    this command, and a new install moves it along when a new Python puts them somewhere else."""
+    name = "Orchi folder"
+
+    @staticmethod
+    def has_scripts(folder):
+        return bool(folder) and os.path.isfile(os.path.join(folder, "bin", "switchboard-lock"))
+
+    def written(self):
+        folder = paths.data_dir()
+        try:
+            return "~/" + str(folder.relative_to(herdr.home()))
+        except ValueError:
+            return str(folder)
+
+    def check(self):
+        if self.has_scripts(settings.read()["orchi_dir"]):
+            return ok()
+        return needs_fix(f"set to {self.written()}")
+
+    def fix(self, ctx):
+        value = self.written()
+        settings_write.change(ctx, lambda s: s.__setitem__("orchi_dir", value))
+        return f"set to {value}"
+
+
 def core():
     """The steps every other step stands on."""
     return [OrchiFiles(), SettingsFolder(), Settings()]
@@ -58,5 +86,5 @@ def steps(platform=None):
     named."""
     platform = platform or system.platform()
     content = herdr.steps(platform)
-    return [*core(), migrate.OldSettings(), *tools.steps(platform), sources.LegworkTracker(), *claude.steps(), *content,
+    return [*core(), migrate.OldSettings(), OrchiFolder(), *tools.steps(platform), sources.LegworkTracker(), *claude.steps(), *content,
             *sources.steps(), *usage.steps(platform), herdr.Reload(content)]

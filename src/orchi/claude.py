@@ -148,6 +148,10 @@ class Plugin(Tool):
     def needs(self):
         if not system.find("claude"):
             raise SetupError("needs Claude Code")
+        # Claude Code clones a plugin's marketplace with git, and without it says the plugin is not in the marketplace.
+        # On a Mac, the developer tools step before this one brings git.
+        if system.platform() == "linux" and not system.find("git"):
+            raise SetupError("needs git")
 
     def touches(self):
         """The profile files the plugin commands change, backed up before they run."""
@@ -187,6 +191,37 @@ class Legwork(Plugin):
 
     def installed(self):
         return super().installed() or (profile() / "skills" / "legwork-tracker" / "SKILL.md").is_file()
+
+
+class ClaudeState(Step):
+    """Sessions Orchi starts run with CLAUDE_CONFIG_DIR set to claude_dir, and Claude Code then keeps its state (sign-in
+    account, first-run answers, trusted folders) in <claude_dir>/.claude.json rather than ~/.claude.json, where a plain
+    `claude` keeps it. When claude_dir is ~/.claude and only ~/.claude.json exists, it is copied once Claude Code has
+    been through its first run, so those sessions don't start at its first-run questions. Before that, the file may hold
+    only the trust Orchi wrote, and a copy would stand in for the state Claude Code writes later. Another profile folder
+    is its own profile, and is left alone."""
+    name = "Claude state"
+
+    def paths(self):
+        return herdr.home() / ".claude.json", herdr.home() / ".claude" / ".claude.json"
+
+    def check(self):
+        if leave_alone() or profile() != herdr.home() / ".claude":
+            return ok()
+        plain, own = self.paths()
+        if os.path.lexists(own) or not os.path.isfile(plain):
+            return ok()
+        try:
+            started = herdr.read_object(plain, "~/.claude.json").get("hasCompletedOnboarding") is True
+        except ValueError:
+            return ok()
+        return needs_fix("~/.claude/.claude.json missing") if started else ok()
+
+    def fix(self, ctx):
+        plain, own = self.paths()
+        ctx.folder(own.parent)
+        ctx.write(own, Path(os.path.realpath(plain)).read_bytes(), mode=0o600)
+        return "copied ~/.claude.json, so sessions Orchi starts skip Claude Code's first-run questions"
 
 
 class FolderTrust(Step):
@@ -272,4 +307,4 @@ class FolderTrust(Step):
 
 
 def steps():
-    return [ClaudeProfile(), SkillsAndCommands(), PlanningSkills(), Legwork(), FolderTrust()]
+    return [ClaudeProfile(), ClaudeState(), SkillsAndCommands(), PlanningSkills(), Legwork(), FolderTrust()]

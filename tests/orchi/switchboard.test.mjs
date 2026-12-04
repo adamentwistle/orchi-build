@@ -223,3 +223,21 @@ test("run rules land where the switchboard reads them, replacing the last ones",
   assert.deepEqual(made[0], ["mkdir", "-p", "/h/.claude-alt/switchboard/run-rules"]);
   await assert.rejects(writeRunRules(io, "../atlas", {}), /file name/);
 });
+
+test("with no space open, the switchboard opens one of its own", async () => {
+  const io = world();
+  io.spaces = () => [];
+  io.newSpace = () => "spnew";
+  assert.deepEqual(await ensureSwitchboard(io, {}), { where: "app", terminal: "t9", started: true });
+  const run = io.calls.find((c) => c[1] === "run");
+  assert.ok(run.includes("herdr.space=spnew"));
+  assert.ok(io.calls.some((c) => c[0] === "herdr-app" && c[2] === "space.rename" && JSON.parse(c[3]).id === "spnew" && JSON.parse(c[3]).name === "Switchboard"));
+});
+
+test("an open space is used, not a new one", async () => {
+  const io = world();
+  io.newSpace = () => { throw new Error("no new space wanted"); };
+  await ensureSwitchboard(io, {});
+  assert.ok(io.calls.find((c) => c[1] === "run").includes("herdr.space=sp1"));
+  assert.ok(!io.calls.some((c) => c[2] === "space.rename"));
+});

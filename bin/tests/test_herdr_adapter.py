@@ -1072,6 +1072,16 @@ def test_workspace_create_skips_another_machines_space(bed):
     assert bed.terminal("t90")["labels"]["herdr.space"] == "spc2"
 
 
+def test_workspace_create_with_no_space_here_opens_a_new_one(bed):
+    # A new space id opens that space, which moves nothing on screen.
+    bed.write({"terminals": [], "spaces": [REMOTE]})
+    done = open_workspace(bed)
+    assert done.returncode == 0, done.stderr
+    space = json.loads(done.stdout)["result"]["workspace"]["workspace_id"]
+    assert re.fullmatch(r"sp[0-9a-f]{32}", space)
+    assert bed.terminal("t90")["labels"]["herdr.space"] == space
+
+
 def test_workspace_create_runs_the_shell_with_its_environment(bed):
     open_workspace(bed)
     argv = bed.terminal("t90")["argv"]
@@ -1088,14 +1098,6 @@ def test_workspace_create_outlives_the_watcher(bed):
     open_workspace(bed)
     flags = bed.terminal("t90")["flags"]
     assert {"--bg", "--keep", "--no-parent", "--outlive-parent"} <= set(flags)
-
-
-def test_workspace_create_with_no_local_space_starts_nothing(bed):
-    bed.write({"terminals": [], "spaces": [REMOTE]})
-    done = open_workspace(bed)
-    assert done.returncode == 1
-    assert json.loads(done.stderr)["error"]["code"] == "no_space"
-    assert runs(bed) == []
 
 
 def test_workspace_create_with_the_window_closed_starts_nothing(bed):

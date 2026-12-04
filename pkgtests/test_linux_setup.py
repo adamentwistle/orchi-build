@@ -89,3 +89,41 @@ def test_without_npm_agent_browser_says_it_needs_node(linux, home):
     (linux.bin / "npm").unlink()
     code, report, _ = run_orchi()
     assert detail(report, "agent-browser") == "needs Node"
+
+
+def npm_installs(linux):
+    return [c for c in linux.calls if c[0] == "npm" and c[1:3] == ("install", "-g")]
+
+
+def test_agent_browser_goes_under_local_when_only_root_can_write_npms_global_folder(linux, home, tmp_path):
+    # Node from pacman or apt keeps global packages in /usr/lib/node_modules, and setup never runs sudo.
+    linux.packages()
+    system_prefix = tmp_path / "usr"
+    (system_prefix / "lib" / "node_modules").mkdir(parents=True)
+    (system_prefix / "lib" / "node_modules").chmod(0o555)
+    linux.npm_prefix = str(system_prefix)
+    try:
+        run_orchi()
+    finally:
+        (system_prefix / "lib" / "node_modules").chmod(0o755)
+    [installed] = npm_installs(linux)
+    assert installed[-3:] == ("agent-browser", "--prefix", str(home / ".local"))
+
+
+def test_agent_browser_stays_in_npms_global_folder_when_the_user_can_write_it(linux, home, tmp_path):
+    # Node from nvm, mise or fnm keeps its global folder in the home.
+    linux.packages()
+    (tmp_path / "node" / "lib" / "node_modules").mkdir(parents=True)
+    linux.npm_prefix = str(tmp_path / "node")
+    run_orchi()
+    assert npm_installs(linux) == [("npm", "install", "-g", "agent-browser")]
+
+
+def test_without_git_the_plugins_say_they_need_it(linux, home):
+    # Claude Code clones a marketplace with git, and without it blames the marketplace instead.
+    linux.packages()
+    (linux.bin / "git").unlink()
+    code, report, _ = run_orchi()
+    assert detail(report, "Planning skills") == "needs git"
+    assert detail(report, "Legwork") == "needs git"
+    assert not [c for c in linux.calls if c[:3] == ("claude", "plugin", "install")]

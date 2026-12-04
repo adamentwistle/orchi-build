@@ -118,3 +118,36 @@ def test_a_program_finds_the_tools_in_the_extra_folders_on_its_path(tmp_path, mo
     done = system.run(["/bin/sh", "-c", 'printf %s "$PATH"'])
     assert str(folder) in done.stdout.split(os.pathsep)
     assert done.stdout.split(os.pathsep)[:2] == ["/usr/bin", "/bin"]
+
+
+class _Page:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return self.body
+
+
+@pytest.mark.parametrize("call", ["fetch", "get"])
+def test_every_download_names_orchi_as_its_user_agent(monkeypatch, on, call):
+    # Python's own User-Agent is refused (HTTP 403) by the hosts of the Claude Code and Herdr installers.
+    import urllib.request
+    import orchi
+    sent = []
+
+    class Opener:
+        def open(self, request, timeout=None):
+            sent.append(request)
+            return _Page(b"#!/bin/sh\n")
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *handlers: Opener())
+    monkeypatch.setattr(system, call, REAL[f"system.{call}"])
+    getattr(system, call)("https://example.com/install.sh")
+    [request] = sent
+    assert request.get_header("User-agent") == f"orchi/{orchi.__version__}"

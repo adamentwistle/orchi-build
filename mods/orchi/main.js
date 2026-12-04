@@ -47,7 +47,7 @@ const attempt = async (job, fallback = null) => { try { return (await job()) ?? 
 const readText = (path) => attempt(() => readTextFile(path), "");
 const hex = (length) => Array.from({ length }, () => Math.floor(Math.random() * 16).toString(16)).join("");
 const platform = () => window()?.platform;
-const io = async () => ({ exec, hc, home, readTextFile, writeTextFile, terminals, spaces, now: Date.now, random: () => hex(8), discarded: () => shared(DISCARDED) ?? [], orchi: await orchi(), platform: platform() });
+const io = async () => ({ exec, hc, home, readTextFile, writeTextFile, terminals, spaces, now: Date.now, random: () => hex(8), newSpace: () => `sp${hex(32)}`, discarded: () => shared(DISCARDED) ?? [], orchi: await orchi(), platform: platform() });
 
 async function readUsage() {
   const text = await readText(`${home()}/.cache/orchi/usage.json`);
@@ -502,12 +502,13 @@ export default class Orchi extends View {
     const running = this.data.planners.find((t) => planLabel(t) === project.file);
     if (running) { run("agent.focus", { terminal: running.address }); return; }
     const folder = project.repo ?? this.data.dir ?? home();
-    const space = localSpace(spaces(), folder);
+    const space = localSpace(spaces(), folder), tab = `Plan ${project.name}`;
     this.planError = null;
     cx.spawn(async (cx) => {
       try {
         const terminal = await startClaude({ exec, hc, home, orchi: await orchi(), platform: platform() }, {
-          ...PLANNER, task: planTask(project.name, planningFile(project.file), project.file), tab: `Plan ${project.name}`, folder, space, labels: [`orchi.plan=${project.file}`],
+          ...PLANNER, task: planTask(project.name, planningFile(project.file), project.file), tab, folder,
+          space: space ?? `sp${hex(32)}`, spaceName: space ? null : tab, labels: [`orchi.plan=${project.file}`],
         });
         run("agent.focus", { terminal });
         this.planFor = null;

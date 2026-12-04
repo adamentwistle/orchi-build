@@ -122,7 +122,7 @@ its default when left out. The schema is in `src/orchi/settings.schema.json`. Ne
 | Key | What it is | Default |
 | --- | --- | --- |
 | `claude_dir` | Claude Code profile folder used by sessions that Orchi starts | Claude Code's own, `~/.claude` |
-| `orchi_dir` | Path to Orchi's checkout | `~/orchi-build` |
+| `orchi_dir` | Folder holding Orchi's scripts in `bin/`: a checkout, or the files installed with `orchi` | `~/orchi-build` if it is a checkout, else setup sets the installed files |
 | `legwork_dir` | Path to the legwork tracker | Set by setup: `$LEGWORK_DIR`, or `~/legwork` |
 | `worker_limit` | Workers that can run at once across all runs (1 to 50) | `6` |
 | `usage_guard_percent` | How full a usage limit can get, as a percentage from 1 to 100, before usage-guard pauses a session | `95` |

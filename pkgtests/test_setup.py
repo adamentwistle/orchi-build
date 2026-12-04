@@ -590,10 +590,45 @@ def test_herdr_is_not_reloaded_when_nothing_changed_or_it_is_not_running(mac, ho
 
 def test_a_content_change_with_no_window_open_needs_no_reload(mac, home):
     mac.everything()
+    mac.herdr_running = True
     mac.settings(sources=["legwork"], claude_dir="~/.claude")
+    run_orchi()
+    mac.herdr_running = False
+    from orchi import herdr
+    (herdr.app_home() / "themes" / "orchi-dark.json").unlink()
+    code, report, _ = run_orchi()
+    assert code == 0 and states(report)["Themes"] == "fixed" and states(report)["Herdr reload"] == "ok"
+    assert not (herdr.app_home() / "shared.json").exists()
+
+
+def test_a_fresh_install_with_no_window_open_chooses_orchis_layout_for_when_herdr_opens(mac, home):
+    """Setup from a plain terminal, before Herdr is open: the app starts on the layout in its shared.json, which would
+    be its own, with none of Orchi's panels."""
+    from orchi import herdr
+    mac.everything()
+    mac.settings(sources=["legwork"], claude_dir="~/.claude")
+    shared = herdr.app_home() / "shared.json"
+    shared.parent.mkdir(parents=True, exist_ok=True)
+    shared.write_text(json.dumps({"layout": "main", "frame.welcomed": "finished"}))
+    code, report, _ = run_orchi()
+    assert code == 0 and states(report)["Herdr reload"] == "fixed"
+    assert json.loads(shared.read_text()) == {"layout": "orchi", "frame.welcomed": "finished"}
+    assert not mac.program("herdr-app", "do")
     code, report, _ = run_orchi()
     assert code == 0 and states(report)["Herdr reload"] == "ok"
 
+
+def test_a_shared_json_that_cannot_be_read_is_left_alone(mac, home):
+    from orchi import herdr
+    mac.everything()
+    mac.settings(sources=["legwork"], claude_dir="~/.claude")
+    shared = herdr.app_home() / "shared.json"
+    shared.parent.mkdir(parents=True, exist_ok=True)
+    shared.write_text("[not an object")
+    code, report, _ = run_orchi()
+    assert states(report)["Herdr reload"] == "broken"
+    assert "shared.json" in detail(report, "Herdr reload")
+    assert shared.read_text() == "[not an object"
 
 def test_a_fresh_window_on_herdrs_own_layout_ends_showing_orchis(mac, home):
     """A new install lands on Herdr's shipped layout, which has none of Orchi's panels, so setup shows Orchi's."""
@@ -1198,3 +1233,91 @@ def test_a_bad_repo_is_named_and_not_saved(mac, home):
     step = step_named(report, "GitHub repos")
     assert step["status"] == "broken" and "not a repo is not owner/repo" in step["detail"]
     assert "repos" not in settings_file().get("github", {})
+
+
+# Orchi's folder
+
+def test_without_a_checkout_orchi_dir_is_the_files_that_came_with_orchi(mac, home):
+    code, report = go(["Orchi folder"])
+    assert code == 0 and states(report) == {"Orchi folder": "fixed"}
+    assert settings_file()["orchi_dir"] == str(paths.data_dir())
+    assert go(["Orchi folder"], fix=False)[0] == 0
+
+
+def test_a_checkout_at_orchi_build_needs_no_setting(mac, home):
+    (home / "orchi-build" / "bin").mkdir(parents=True)
+    (home / "orchi-build" / "bin" / "switchboard-lock").write_text("")
+    code, report = go(["Orchi folder"])
+    assert code == 0 and states(report) == {"Orchi folder": "ok"}
+    assert not Path(settings.path()).exists()
+
+
+def test_a_named_folder_with_orchis_scripts_stays(mac, home):
+    (home / "src" / "orchi" / "bin").mkdir(parents=True)
+    (home / "src" / "orchi" / "bin" / "switchboard-lock").write_text("")
+    mac.settings(orchi_dir="~/src/orchi")
+    assert states(go(["Orchi folder"])[1]) == {"Orchi folder": "ok"}
+    assert settings_file()["orchi_dir"] == "~/src/orchi"
+
+
+def test_a_named_folder_that_is_gone_moves_to_the_files_that_came_with_orchi(mac, home):
+    # As when a new install's Python puts the files under another folder.
+    mac.settings(orchi_dir="~/.local/share/uv/tools/orchi/lib/python3.14/site-packages/orchi/data", worker_limit=3)
+    code, report = go(["Orchi folder"])
+    assert code == 0 and states(report) == {"Orchi folder": "fixed"}
+    assert settings_file() == {"orchi_dir": str(paths.data_dir()), "worker_limit": 3}
+
+
+# Claude Code's state for the sessions Orchi starts
+
+def test_the_plain_claude_state_is_copied_for_sessions_orchi_starts(mac, home):
+    mac.settings(claude_dir="~/.claude")
+    plain = home / ".claude.json"
+    plain.write_text('{"hasCompletedOnboarding": true, "projects": {}}')
+    code, report = go(["Claude state"])
+    assert code == 0 and states(report) == {"Claude state": "fixed"}
+    own = home / ".claude" / ".claude.json"
+    assert own.read_text() == plain.read_text()
+    assert own.stat().st_mode & 0o777 == 0o600
+    assert go(["Claude state"], fix=False)[0] == 0
+
+
+def test_a_profile_state_claude_code_already_keeps_stays(mac, home):
+    mac.settings(claude_dir="~/.claude")
+    (home / ".claude.json").write_text('{"hasCompletedOnboarding": true}')
+    (home / ".claude").mkdir(exist_ok=True)
+    (home / ".claude" / ".claude.json").write_text('{"b": 2}')
+    assert states(go(["Claude state"])[1]) == {"Claude state": "ok"}
+    assert (home / ".claude" / ".claude.json").read_text() == '{"b": 2}'
+
+
+def test_with_no_plain_state_nothing_is_made(mac, home):
+    mac.settings(claude_dir="~/.claude")
+    assert states(go(["Claude state"])[1]) == {"Claude state": "ok"}
+    assert not (home / ".claude" / ".claude.json").exists()
+
+
+def test_before_claude_codes_first_run_the_plain_state_is_not_copied(mac, home):
+    # Until then it may hold only the trust Orchi wrote, and a copy would stand in for what Claude Code writes later.
+    mac.settings(claude_dir="~/.claude")
+    (home / ".claude.json").write_text('{"projects": {"/x": {"hasTrustDialogAccepted": true}}}')
+    assert states(go(["Claude state"])[1]) == {"Claude state": "ok"}
+    assert not (home / ".claude" / ".claude.json").exists()
+
+
+def test_another_profile_folder_is_its_own_and_is_left_alone(mac, home):
+    mac.settings(claude_dir="~/.claude-other")
+    (home / ".claude.json").write_text('{"hasCompletedOnboarding": true}')
+    assert states(go(["Claude state"])[1]) == {"Claude state": "ok"}
+    assert not (home / ".claude-other" / ".claude.json").exists()
+
+
+def test_the_copied_state_is_then_trusted_like_the_plain_one(mac, home):
+    mac.settings(claude_dir="~/.claude", legwork_dir="~/legwork")
+    (home / "legwork").mkdir()
+    (home / ".claude.json").write_text('{"numStartups": 4, "hasCompletedOnboarding": true}')
+    code, report = go(["Claude state", "Folder trust"])
+    assert code == 0, report
+    for config in (home / ".claude.json", home / ".claude" / ".claude.json"):
+        got = json.loads(config.read_text())
+        assert got["numStartups"] == 4 and got["projects"][str(home / "legwork")]["hasTrustDialogAccepted"] is True

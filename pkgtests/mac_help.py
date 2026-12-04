@@ -211,6 +211,8 @@ class Mac:
                 self.executable(self.brew_bin / argv[2])
             return done()
         if name == "npm":
+            if argv[1:] == ["prefix", "-g"]:
+                return done(0, getattr(self, "npm_prefix", "") + "\n")
             if "agent-browser" in self.install_fails:
                 return done(1, "npm failed")
             self.executable(self.brew_bin / "agent-browser")
@@ -295,8 +297,8 @@ def states(report):
     return {s["name"]: s["status"] for s in report["steps"]}
 
 
-ALL_STEPS = ["Orchi files", "Settings folder", "Settings", "Old settings", "Developer tools", "Homebrew", "GitHub CLI",
+ALL_STEPS = ["Orchi files", "Settings folder", "Settings", "Old settings", "Orchi folder", "Developer tools", "Homebrew", "GitHub CLI",
              "terminal-notifier", "Node", "agent-browser", "Claude Code", "Herdr app", "Herdr core", "Legwork tracker", "Claude profile",
-             "Skills and commands", "Planning skills", "Legwork", "Folder trust",
+             "Claude state", "Skills and commands", "Planning skills", "Legwork", "Folder trust",
              "Themes", "Mods", "Layout", "Keys", "Sounds", "App settings", "Launcher", "Browser pane",
              "Ticket sources", "GitHub repos", "Markdown paths", "Linear key", "Linear", "House rules", "usage-watch", "Herdr reload"]

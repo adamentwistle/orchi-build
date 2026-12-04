@@ -21,6 +21,7 @@ class Linux(Mac):
     def __init__(self, home, tmp_path, monkeypatch):
         super().__init__(home, tmp_path, monkeypatch)
         self.platform = "linux"
+        self.npm_prefix = ""
 
     def run(self, argv, input=None, timeout=None, env=None, interactive=False):
         name = os.path.basename(os.fspath(argv[0]))
