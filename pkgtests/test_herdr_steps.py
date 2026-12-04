@@ -41,8 +41,9 @@ def box(home, tmp_path, monkeypatch):
     made.tool("node", "#!/bin/sh\necho 22\n")
     made.tool("agent-browser", "#!/bin/sh\nexit 0\n")
     monkeypatch.setenv("PATH", str(bin))
-    # These tests are about the Herdr content steps, so a whole run is the settings steps and those.
-    monkeypatch.setattr(steps, "steps", lambda: steps.core() + herdr.steps())
+    # These tests are about the Herdr content steps, so a whole run is the settings steps and those. They are a Mac's,
+    # whose keys are as Orchi ships them; the Linux keys have tests of their own.
+    monkeypatch.setattr(steps, "steps", lambda: steps.core() + herdr.steps("darwin"))
     return made
 
 
@@ -426,6 +427,61 @@ def test_keys_gain_the_bindings_orchi_names_and_keep_the_rest(box, run):
     assert keys["global"]["cmd-k"] == "mine.k" and keys["terminal"] == {"cmd-t": "mine.t"}
     assert json.loads((Path(report["backup"]) / str(box.app / "keys.json").lstrip("/")).read_text())["global"][
         "cmd-shift-u"] == "mine.other"
+
+
+def on_linux(monkeypatch):
+    monkeypatch.setattr(steps, "steps", lambda: steps.core() + herdr.steps("linux"))
+
+
+def test_on_linux_a_cmd_key_is_the_same_chord_with_ctrl(box, run, monkeypatch):
+    on_linux(monkeypatch)
+    code, report = run()
+    assert code == 0, report["summary"]
+    keys = json.loads((box.app / "keys.json").read_text())["global"]
+    assert keys["ctrl-shift-u"] == "space-agents.oldest-blocked" and "cmd-shift-u" not in keys
+    assert keys["ctrl-shift-y"] == "mod.open:tickets" and keys["ctrl-shift-j"] == "panel-buttons.swap"
+    assert run()[1]["changed"] == []
+    assert run("doctor")[0] == 0
+
+
+def test_on_linux_a_cmd_key_from_an_earlier_install_stays_and_the_ctrl_one_joins_it(box, run, monkeypatch):
+    on_linux(monkeypatch)
+    box.app.mkdir(parents=True)
+    (box.app / "keys.json").write_text(json.dumps({"global": {"cmd-shift-u": "space-agents.oldest-blocked"}}))
+    assert run()[0] == 0
+    keys = json.loads((box.app / "keys.json").read_text())["global"]
+    assert keys["cmd-shift-u"] == keys["ctrl-shift-u"] == "space-agents.oldest-blocked"
+
+
+def test_only_a_mac_keeps_cmd_and_only_modifiers_change():
+    keys = {"global": {"cmd-shift-u": "a", "shift-cmd-k": "b", "ctrl--": "c", "cmd": "d"}}
+    assert herdr.platform_keys(keys, "darwin") == keys
+    assert herdr.platform_keys(keys, "linux") == {"global": {"ctrl-shift-u": "a", "shift-ctrl-k": "b", "ctrl--": "c",
+                                                             "cmd": "d"}}
+
+
+def test_a_shipped_cmd_key_has_shift_so_off_a_mac_it_takes_no_plain_ctrl_letter_from_a_program():
+    """Programs rely on plain ctrl+letters (ctrl+u deletes the line), and Herdr leaves them to the program."""
+    for _, source in herdr.shipped("keys"):
+        for entries in json.loads(source.read_text()).values():
+            for key in entries:
+                parts = key.split("-")[:-1]
+                assert "cmd" not in parts or "shift" in parts, f"{source.name}: {key}"
+
+
+def test_orchis_keys_do_not_clash_on_either_platform():
+    for platform in ("darwin", "linux"):
+        seen = {}
+        for _, source in herdr.shipped("keys"):
+            for scope, entries in herdr.platform_keys(json.loads(source.read_text()), platform).items():
+                for key in entries:
+                    assert (scope, key) not in seen, f"{key} is in {seen.get((scope, key))} and {source.name}"
+                    seen[(scope, key)] = source.name
+
+
+def test_the_keys_step_is_told_the_platform():
+    assert next(s for s in steps.steps("linux") if s.name == "Keys").platform == "linux"
+    assert next(s for s in steps.steps("darwin") if s.name == "Keys").platform == "darwin"
 
 
 def test_settings_only_gain_missing_keys_at_any_depth(box, run):

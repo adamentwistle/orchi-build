@@ -54,8 +54,9 @@ def core():
 def steps(platform=None):
     """Every step, in the order they run: the tools come first, since the Herdr steps need node and agent-browser, and
     the Herdr reload is last. The tracker comes before the Claude steps, because its folder needs its trust answered.
-    The tools and usage-watch differ between a Mac and Linux; the platform is this computer's unless one is named."""
+    The tools, usage-watch and the keys differ between a Mac and Linux; the platform is this computer's unless one is
+    named."""
     platform = platform or system.platform()
-    content = herdr.steps()
+    content = herdr.steps(platform)
     return [*core(), migrate.OldSettings(), *tools.steps(platform), sources.LegworkTracker(), *claude.steps(), *content,
             *sources.steps(), *usage.steps(platform), herdr.Reload(content)]
